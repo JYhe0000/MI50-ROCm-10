@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "project_version": "10.0.0+mi50.5",
+  "target": {
+    "llvm_target": "gfx906",
+    "architecture": "Vega20 / GCN5.1",
+    "products": [
+      "AMD Instinct MI50 16GB"
+    ],
+    "default_features": [
+      "sramecc+",
+      "xnack-"
+    ],
+    "optimization_profile": {
+      "compiler": {
+        "offload_arch": "gfx906",
+        "optimization_level": "O3",
+        "fast_math_default": false
+      },
+      "dispatch": {
+        "gemm": "rocBLAS-Tensile gfx906",
+        "convolution": "MIOpen legacy-or-assembly gfx906",
+        "attention": "eager math SDPA",
+        "collectives": "single-device RCCL all-reduce API smoke"
+      },
+      "inference": {
+        "preferred_precision": "fp16",
+        "fallback_precision": "fp32",
+        "quantized_weights": [
+          "q4",
+          "q5"
+        ]
+      }
+    },
+    "precision_policy": {
+      "fp16": "supported",
+      "fp32": "supported",
+      "fp64": "supported",
+      "int8": "validate-per-kernel",
+      "bf16": "unsupported-native",
+      "fp8": "unsupported-native"
+    }
+  },
+  "status_values": [
+    "native",
+    "native-with-fallback",
+    "custom-build-required",
+    "forward-port-candidate",
+    "unsupported-on-gfx906",
+    "GPU-test-pending"
+  ],
+  "objective": {
+    "description": "Forward-port and optimize ROCm 10.x features for gfx906 before accepting a permanent fallback or exclusion.",
+    "decision_rule": "An upstream gfx906 deny-list is provisional until a source audit, code-generation check, and hardware correctness test show that the feature cannot be implemented safely on Vega20."
+  },
+  "hardware_validation": {
+    "date": "2026-12-19",
+    "host": "jyhe: Xeon E5-2698B v3 (10 cores) / 32 GiB RAM (upgraded 2026-12-21; was 15 GiB) / inbox amdgpu+KFD (kernel 7.0.0-48-generic)",
+    "device": "1 x AMD Instinct MI50 16GB (Vega20, gfx906:sramecc+:xnack-, 60 CU, wavefront 64; rocminfo marketing name AMD Radeon Pro VII)",
+    "artifact": "rocm-10.0.0+mi50.5-mi50-gfx906-linux.tar.gz sha256:c368e2ab2eec927a5594049aeaf9cf6bf103846c110b3348e4bc651aa286a0a7",
+    "suite_report": "artifacts/hardware-validation/validation-suite.json",
+    "status": "pass",
+    "summary": "旧安装 19/19 validation-suite steps pass (--require-gpu)，不覆盖本轮新 tar",
+    "note": "PSU replaced 2026-12-20; 130 W cap removed, 190 W hardware max restored; CPU parallel builds and CPU+GPU concurrency OK (GPU tests still one at a time under mi50-debug-guarded at 190 W)."
+  },
+  "components": [
+    {
+      "name": "linux-amdgpu-kfd",
+      "status": "native",
+      "test": "pass",
+      "notes": "Use upstream/inbox or AMD Linux driver; do not fork first."
+    },
+    {
+      "name": "linux-firmware-vega20",
+      "status": "native",
+      "test": "pass",
+      "notes": "Binary firmware remains required."
+    },
+    {
+      "name": "llvm-amdgpu",
+      "status": "native",
+      "test": "host-only",
+      "notes": "Emit real gfx906 code objects."
+    },
+    {
+      "name": "rocr-runtime",
+      "status": "native",
+      "test": "pass",
+      "notes": "Validate ISA and feature enumeration."
+    },
+    {
+      "name": "hip-runtime-comgr",
+      "status": "native",
+      "test": "pass",
+      "notes": "No HSA override permitted."
+    },
+    {
+      "name": "opencl-runtime",
+      "status": "custom-build-required",
+      "test": "pass-package-smoke",
+      "notes": "全图构建与打包已完成，独立开关 ON。包内 OpenCL vecadd-package N=1024 bad=0，guard PASS。默认最小构建仍可保持 OFF。"
+    },
+    {
+      "name": "rocminfo-amdsmi",
+      "status": "native",
+      "test": "pass",
+      "notes": "Diagnostics and ECC/RAS visibility."
+    },
+    {
+      "name": "rocBLAS-Tensile",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Require Vega20/gfx906 library assets; FP16/FP32/FP64 are covered by the main smoke, while INT8->INT32 rocblas_gemm_ex is isolated as validate-per-kernel and the native GCN5 dot4 primitive has a separate fallback smoke; missing/unloadable data returns NOT_IMPLEMENTED instead of aborting."
+    },
+    {
+      "name": "hipBLAS",
+      "status": "native-with-fallback",
+      "test": "pass",
+      "notes": "Native SGEMM smoke routes gfx906 through hipBLAS to rocBLAS with hipBLASLt disabled; never require hipBLASLt."
+    },
+    {
+      "name": "rocSOLVER",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Build device code for gfx906."
+    },
+    {
+      "name": "rocSPARSE",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Validate non-hipSPARSELt paths."
+    },
+    {
+      "name": "rocFFT",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Build device code for gfx906."
+    },
+    {
+      "name": "rocRAND",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Build device code for gfx906."
+    },
+    {
+      "name": "rocPRIM-rocThrust",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Validate wave64 behavior."
+    },
+    {
+      "name": "MIOpen",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Use retained gfx906 database and legacy/assembly solvers."
+    },
+    {
+      "name": "RCCL",
+      "status": "custom-build-required",
+      "test": "pass",
+      "notes": "Single-device all-reduce API smoke passed."
+    },
+    {
+      "name": "PyTorch",
+      "status": "custom-build-required",
+      "test": "pass-experimental",
+      "notes": "Wheel torch-2.13.0a0+gitcf30153 cp314 gfx906 built (v2.13.0 + hipify, downstream patches 0001/0002 adapted to v2.13.0, hipBLASLt host-only prefix, USE_ROCM_CK_GEMM/SDPA/AOTriton/Triton/flash off). MI50 verified: gfx906:sramecc+:xnack- (60 CU, 16 GB), is_bf16_supported=False, is_tf32_supported=False, add/mul/exp/sum/matmul f32/f64/softmax/SDPA-math/conv2d pass; 3072^3 f32 7.8 TFLOPS, f16 7.5, f64 3.3 at 130 W (rocBLAS path; hipBLASLt opt-in off). f16 NN gfx906 hipBLASLt catalog (StaggerU16, TT8x8 WG8x16 DU16) wired as default via downstream patches 0003/0004 with shape gate (f16 non-batched, 1536<=K<=7168, min(M,N)>=512, max(M,N)<=11008); 3072^3 f16 10.7->15.4-16.4 TFLOPS (+45~53%), 4096^3 10.0->14.0-14.6, other shapes fall back to rocBLAS; f32/f64 unchanged. 本轮重定位包状态：PyTorch relocatable wheel 的 archive、RECORD 与 ELF 重定位校验通过。父代理运行 `/home/jyhe/ck-w1/test_relocatable_torch.py` 完成受守卫小规模验收，exit 0、`RESULT PASS`。`torch.__file__` 断言来自临时解包 wheel，`LD_LIBRARY_PATH` 限定为新 `build/dist/rocm` 的 lib、sysdeps、llvm 库路径。sum=6，FP32/FP16/FP64 各 64×64 GEMM 对 CPU double reference 的 `max_abs_error=0`。测试环境出现缺少 NumPy 的警告；范围仅限这些小规模算子，完整回归与新包安装替换仍待完成。证据为 `artifacts/pytorch/relocatable/runtime-smoke.guard.jsonl` 及对应 `.stdout`。",
+      "relocatable_wheel_guard_test": "pass-small-smoke"
+    },
+    {
+      "name": "llama.cpp-HIP",
+      "status": "custom-build-required",
+      "test": "pass-experimental",
+      "notes": "独立构建与 LLama-GUI Custom backend 已完成，旧 ROCm 安装下 9B Q8_0 真机生成 68.5–69.5 t/s、提示处理约 857 t/s；未作为本轮新 tar 回归。"
+    },
+    {
+      "name": "hipBLASLt",
+      "status": "forward-port-candidate",
+      "test": "pass-package-smoke",
+      "notes": "独立开关 ON，实验总开关 OFF；新包 lib/libhipblaslt.so.1 与 gfx906 catalog 的 verify_nn 16/16 零误差，负控 PASS。rocBLAS 默认仍用 Tensile；本轮结果不扩展为所有类型、shape 的性能验证。"
+    },
+    {
+      "name": "hipSPARSELt",
+      "status": "unsupported-on-gfx906",
+      "test": "not-applicable",
+      "notes": "ROCm 10 ships structured-sparse MFMA logic only for newer matrix-core targets; use rocSPARSE fallback."
+    },
+    {
+      "name": "composable-kernel",
+      "status": "forward-port-candidate",
+      "test": "pass-experimental",
+      "notes": "CK 独立安装 `/home/jyhe/ck-w1/install`，profiler 过滤为 25 个算子。守卫下 `run_gpu_smoke.py` 仅验证 f32/f16 × RowRow/RowCol 四组 128³ GEMM，均启用 CPU reference、exit 0，运行真实 23+ DL 实例。`time_kernel=0` 的 0 ms/inf 不属于性能结果；其他算子和尺寸待验证。 未纳入新 tar。"
+    },
+    {
+      "name": "rocWMMA",
+      "status": "unsupported-on-gfx906",
+      "test": "not-applicable",
+      "notes": "Upstream marks gfx906 fundamentally incompatible."
+    },
+    {
+      "name": "hipTensor",
+      "status": "forward-port-candidate",
+      "test": "pass-partial-contraction-pending",
+      "notes": "hipTensor 独立 partial 安装 `/home/jyhe/hiptensor-stride-fix/install`，permutation(512)、binary(512)、reduction(32) 及单点负控通过。output stride 修复已进入补丁 0035，SHA256 `ef3e56096040daf1247b1cb0113365876e4f098d59105c510ba8a4e560712b0b`，source/patch locks 与队列校验通过。contraction API 仍返回 `NOT_SUPPORTED`；独立 DL 原型 12 用例 GPU 通过，public API 编译与验证待完成。 未纳入新 tar。"
+    },
+    {
+      "name": "aotriton-flash-attention",
+      "status": "forward-port-candidate",
+      "test": "audit-only-needs-new-kernels",
+      "notes": "Audited: AOTRITON_SUPPORTED_GPUS has no gfx906; flash kernels are gfx942/950 flydsl MFMA implementations; port would require new wave64 non-MFMA kernel development. PyTorch keeps math SDPA."
+    },
+    {
+      "name": "vLLM-upstream",
+      "status": "unsupported-on-gfx906",
+      "test": "not-applicable",
+      "notes": "Experimental fork only; not a release gate."
+    },
+    {
+      "name": "native-windows-rocm",
+      "status": "unsupported-on-gfx906",
+      "test": "not-applicable",
+      "notes": "Deferred; official Windows/runtime path does not qualify MI50."
+    }
+  ],
+  "current_build": {
+    "archive": "rocm-10.0.0+mi50.5-mi50-gfx906-linux.tar.gz",
+    "sha256": "b00cc57af2eca808dfede4b2654d6fd90d7ddcf644bfbfcf992fabe4bebe5956",
+    "size_bytes": 2341673843,
+    "entries": 30168,
+    "build_exit_code": 0,
+    "options": {
+      "MI50_ENABLE_OPENCL": "ON",
+      "MI50_ENABLE_HIPBLASLT_GFX906": "ON",
+      "MI50_ENABLE_EXPERIMENTAL_NEW_ISA_PORTS": "OFF"
+    },
+    "excluded_components": [
+      "composable-kernel",
+      "hipTensor"
+    ],
+    "installation": "当前 `/home/jyhe/rocm-mi50-10.0.0-mi50.5` 仍为旧安装，尚未用新 tar 替换。旧安装的 19/19 suite 结果不自动覆盖新包。",
+    "validation_scope": "hipBLASLt verify_nn 16/16 零误差与负控 PASS；OpenCL vecadd-package N1024 bad0 guard PASS；未完成新包全套 GPU 回归",
+    "remaining": "P0/P1 未全部完成；仅取消单卡范围外 P2 多设备任务"
+  }
+}

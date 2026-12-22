@@ -1,0 +1,770 @@
+{
+  "run_id": "run-20261222-manual-no-temperature-stop",
+  "boot": "f19e5a85-ab0b-49d5-b47e-a6415a108f7d",
+  "temperature_policy": "user explicitly cancelled temperature admission and stop gates, RAS/AER fail-closed retained",
+  "screen_total_processes": 36,
+  "screen_candidate_count_per_shape": 11,
+  "baseline_count_per_shape": 1,
+  "formal_blocks": 72,
+  "formal_unique_pids": 72,
+  "protocol": "upstream ailab.benchmark._run_timed(None,5,20,operation), torch.randn row-major preallocated out, seeds 1337/1338/1339, ABAB/BAAB/ABAB",
+  "peaks_c": {
+    "edge": 76.0,
+    "junction": 103.0,
+    "mem": 73.0,
+    "hwmon/hwmon1/temp1_input": 75.0,
+    "hwmon/hwmon1/temp2_input": 102.0,
+    "hwmon/hwmon1/temp3_input": 73.0
+  },
+  "observed_max_c": 103.0,
+  "final_ras": {
+    "gfx_err_count": "ue: 0\nce: 0",
+    "umc_err_count": "ue: 0\nce: 0\nde: 0"
+  },
+  "health": {
+    "pid": 3877,
+    "device": "/sys/devices/pci0000:00/0000:00:03.0/0000:04:00.0/0000:05:00.0/0000:06:00.0",
+    "boot_id": "f19e5a85-ab0b-49d5-b47e-a6415a108f7d",
+    "healthy": true,
+    "monotonic_s": 5270.677086441,
+    "reason": "sampling",
+    "ras_completed_monotonic_s": 5270.675553162,
+    "ras_reads": {
+      "gfx_err_count": {
+        "path": "/sys/devices/pci0000:00/0000:00:03.0/0000:04:00.0/0000:05:00.0/0000:06:00.0/ras/gfx_err_count",
+        "start_time": 1797925617.3503323,
+        "start_monotonic_s": 5270.664984675,
+        "end_time": 1797925617.354071,
+        "end_monotonic_s": 5270.668722998,
+        "duration_s": 0.0037383230001069023
+      },
+      "umc_err_count": {
+        "path": "/sys/devices/pci0000:00/0000:00:03.0/0000:04:00.0/0000:05:00.0/0000:06:00.0/ras/umc_err_count",
+        "start_time": 1797925617.355423,
+        "start_monotonic_s": 5270.67007515,
+        "end_time": 1797925617.3574219,
+        "end_monotonic_s": 5270.672073959,
+        "duration_s": 0.0019988089998150826
+      }
+    },
+    "pcie_nodes": [
+      "0000:00:03.0",
+      "0000:04:00.0",
+      "0000:05:00.0",
+      "0000:06:00.0"
+    ]
+  },
+  "dpm": "manual",
+  "sclk": "0: 859Mhz \n1: 860Mhz \n2: 1153Mhz *\n3: 1316Mhz \n4: 1425Mhz \n5: 1514Mhz \n6: 1583Mhz \n7: 1654Mhz \n8: 1700Mhz \n",
+  "mclk": "0: 350Mhz \n1: 800Mhz \n2: 1000Mhz *\n",
+  "power_cap_microW": [
+    "190000000"
+  ],
+  "summary": [
+    {
+      "dtype": "fp32",
+      "size": 4096,
+      "candidates": [
+        {
+          "solution": -605555080,
+          "arms": {
+            "0": {
+              "median": 9.289918345087752,
+              "range": [
+                9.20698487706746,
+                9.312336411852138
+              ],
+              "values": [
+                9.312336411852138,
+                9.302954290696754,
+                9.30564926320192,
+                9.20698487706746,
+                9.276882399478753,
+                9.229363993902322
+              ]
+            },
+            "-605555080": {
+              "median": 9.268558856707383,
+              "range": [
+                9.192150089642643,
+                9.298335550204746
+              ],
+              "values": [
+                9.244165131025234,
+                9.226116526905555,
+                9.297673152794543,
+                9.292952582389532,
+                9.298335550204746,
+                9.192150089642643
+              ]
+            }
+          },
+          "ratio": 0.9977007883614323,
+          "round_ratios": [
+            0.9922102186350362,
+            1.0042128847966074,
+            0.9991483549284568
+          ]
+        },
+        {
+          "solution": -605555082,
+          "arms": {
+            "0": {
+              "median": 9.291307333149724,
+              "range": [
+                9.195817186205211,
+                9.307269656102436
+              ],
+              "values": [
+                9.28735784581057,
+                9.307269656102436,
+                9.195817186205211,
+                9.295256820488877,
+                9.300566146639236,
+                9.265439883514777
+              ]
+            },
+            "-605555082": {
+              "median": 9.278697106709632,
+              "range": [
+                9.211318447613497,
+                9.29602969134612
+              ],
+              "values": [
+                9.294599953001756,
+                9.224305131901062,
+                9.211318447613497,
+                9.29602969134612,
+                9.28237408521441,
+                9.275020128204854
+              ]
+            }
+          },
+          "ratio": 0.9986427930981143,
+          "round_ratios": [
+            0.9959277260594547,
+            1.0008801074648037,
+            0.9995361513552908
+          ]
+        }
+      ]
+    },
+    {
+      "dtype": "fp32",
+      "size": 16384,
+      "candidates": [
+        {
+          "solution": -605556066,
+          "arms": {
+            "0": {
+              "median": 9.236074366142685,
+              "range": [
+                9.218791427942291,
+                9.33609537804295
+              ],
+              "values": [
+                9.33609537804295,
+                9.272728842142527,
+                9.23484821500892,
+                9.23730051727645,
+                9.23054951139283,
+                9.218791427942291
+              ]
+            },
+            "-605556066": {
+              "median": 9.283773159984198,
+              "range": [
+                9.254799823444197,
+                9.357155906387208
+              ],
+              "values": [
+                9.357155906387208,
+                9.307182139347187,
+                9.29872516922715,
+                9.268821150741246,
+                9.265084028875261,
+                9.254799823444197
+              ]
+            }
+          },
+          "ratio": 1.0051644012326673,
+          "round_ratios": [
+            1.0029831989862479,
+            1.0051644012326673,
+            1.0038236007029353
+          ]
+        },
+        {
+          "solution": -605555080,
+          "arms": {
+            "0": {
+              "median": 9.209933799633692,
+              "range": [
+                9.205821975530213,
+                9.214399350477972
+              ],
+              "values": [
+                9.210977318066723,
+                9.214399350477972,
+                9.210106627800087,
+                9.205821975530213,
+                9.209760971467299,
+                9.208175591379682
+              ]
+            },
+            "-605555080": {
+              "median": 9.258986227510213,
+              "range": [
+                9.254252986237828,
+                9.266298555859743
+              ],
+              "values": [
+                9.262779387864486,
+                9.259063044930679,
+                9.254252986237828,
+                9.25890941008975,
+                9.257852786902598,
+                9.266298555859743
+              ]
+            }
+          },
+          "ratio": 1.0053260347950028,
+          "round_ratios": [
+            1.0052354839733157,
+            1.0052798745635718,
+            1.005766920716277
+          ]
+        }
+      ]
+    },
+    {
+      "dtype": "fp16",
+      "size": 16384,
+      "candidates": [
+        {
+          "solution": -605560019,
+          "arms": {
+            "0": {
+              "median": 16.758964654554546,
+              "range": [
+                16.746542802250087,
+                16.761469474639302
+              ],
+              "values": [
+                16.746542802250087,
+                16.75889020081089,
+                16.761469474639302,
+                16.75400235744835,
+                16.759039108298207,
+                16.760135873427227
+              ]
+            },
+            "-605560019": {
+              "median": 16.782715642374505,
+              "range": [
+                16.780093695109564,
+                16.788099681461894
+              ],
+              "values": [
+                16.788099681461894,
+                16.78492730751778,
+                16.7821337946984,
+                16.783297490050614,
+                16.781040497224993,
+                16.780093695109564
+              ]
+            }
+          },
+          "ratio": 1.0014172109261836,
+          "round_ratios": [
+            1.0020174037420297,
+            1.001490638500083,
+            1.0012517972364177
+          ]
+        },
+        {
+          "solution": -605560029,
+          "arms": {
+            "0": {
+              "median": 16.75721551490102,
+              "range": [
+                16.74925673435258,
+                16.7634241518296
+              ],
+              "values": [
+                16.74925673435258,
+                16.7634241518296,
+                16.75803558654729,
+                16.75639544325475,
+                16.761135164148918,
+                16.75074517684217
+              ]
+            },
+            "-605560029": {
+              "median": 16.75899380135609,
+              "range": [
+                16.756116356301632,
+                16.766755639557996
+              ],
+              "values": [
+                16.757297511224813,
+                16.760272669187952,
+                16.763534585169083,
+                16.766755639557996,
+                16.757714933524227,
+                16.756116356301632
+              ]
+            }
+          },
+          "ratio": 1.0001061206411943,
+          "round_ratios": [
+            1.0001458938557373,
+            1.0004732049579161,
+            1.0000582166328753
+          ]
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605555080.jsonl",
+      "sha256": "b93f9dbd2bb97b074cf282fca27738a94f0bf089799fd3c310c78b6711cc6ed1"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605556110.jsonl",
+      "sha256": "4e6fec4fab486b76e699106eb5ea1b3accf0c7fbf03663f2b62ff609b0bc6665"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605559929.jsonl",
+      "sha256": "ce6878650f04eebffcb21fc7f05131c361106ad5ce70974ca9e40e07e8677f44"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605555885.jsonl",
+      "sha256": "c25327d7bb1f24927a6bd4f91966a9509c83c32802cc0e1ceb28ecfef4ee5b76"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605559925.jsonl",
+      "sha256": "0841ee2d917df5cd49fd07e2db7cc7ea716966cbc9761a842c196b97e2ff0c3e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605556176.jsonl",
+      "sha256": "82084d5cf3c30801adc8fd6b8185d79ebac135034b954bfde97fc5f10cc987f2"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605560018.jsonl",
+      "sha256": "257a7aa6e10efb0a9c58e77cc258b10b0c3135d3c92d5a0ab9600b53b073144d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605560029.jsonl",
+      "sha256": "ceae257b8a078f10ca535db0ace8d155d8b140932c4937fd095e1f3e9a3a9d43"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605556066.jsonl",
+      "sha256": "0df361c550d0fbfd2cad223134316d8aa4686c6e7d9a3736f5f5d82d240ea907"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605559927.jsonl",
+      "sha256": "7ec19a0be63bdab22ebbbe717dbbe99bdaecbda272bd80e8fca678c9757d8fc5"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384-0.jsonl",
+      "sha256": "4e43084ff54b1ab33f69832159ae27e57a38b3181e4111625f4d5daafe560506"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605555554.jsonl",
+      "sha256": "fd660faf36c71e464797b9c289553d577276b0d16f99cfd6da0a438d619ab1ac"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605560019.jsonl",
+      "sha256": "dcbd6b7538f49faea80e64b004f6aceb7f2e4af5b1aaf6a01a756d2d196366d7"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605560020.jsonl",
+      "sha256": "ebbd6c68816db5ef5c1f9cc7389f6e8367fde5bcc3b0782b27d8d7c3ab2a3c61"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605555080.jsonl",
+      "sha256": "6a3e2ed3ef2d47a713a3e3f6e75278fe01f863dfa739e2cd1646524c0ca984a5"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605559926.jsonl",
+      "sha256": "adaa0db530ee51c57e56ba76811e411b8a381e72d2c1242c9a0ba2a7f98ffa81"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605556066.jsonl",
+      "sha256": "e16d975a6f779ca5a4f6d255f2d876a7c6957589f53efff60399966f1762fa81"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605554752.jsonl",
+      "sha256": "0e6af8e2a822ef856537c7c674214e0f00429232f2d4e2642de1b4826cc863d6"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605554596.jsonl",
+      "sha256": "182c67f6c2e9aaf2f6675a2522b71cda37c6861e4d9e41e6f0c8ca1440e7b9c6"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605560028.jsonl",
+      "sha256": "eeb64211f011518ad0493eefecaaaf7ef4b2575e637477d79161fd1dd354189a"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605555554.jsonl",
+      "sha256": "891ef1887dd8b53d15c83dd51ad21382b5e608510a1edbf45a585a4147826af8"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605555082.jsonl",
+      "sha256": "891593f44ff8f384abc27471fcd8f19b0abc7517db4c6e4544178622f36d7ac4"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605559928.jsonl",
+      "sha256": "24b116e892342c5d39dd6c5bd6387fef1e5acf72506987aed8290cd5c5630da5"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605554595.jsonl",
+      "sha256": "9614f525b72c221d7f6e1989d499a5be5f083abd35cb99b1a835957295566156"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605554596.jsonl",
+      "sha256": "556f617c87367adbde1fb5a3d4a77aedebb79032f8db50a2900926f62af1059d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605555082.jsonl",
+      "sha256": "a5ad1caa491c10cdd5a8854ebf44b448e6a8e2a08743f9551428e68240d7a0c0"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384--605560030.jsonl",
+      "sha256": "ac6849d6ee89b386d765b181c158f4e81a3dd7a21c9825b51d74b3ccdd735964"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605556175.jsonl",
+      "sha256": "b7bf49f6eed93b0f1163e67ce28ce70b41b1de495c55e87acece2a6cfb5c2d38"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605556176.jsonl",
+      "sha256": "83bf428b1425c190d219d6bc0b67557591b4836b3f108d2a1a154cb1e79943fe"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096-0.jsonl",
+      "sha256": "8ef04c30a8c068954a49a3e965732820cb1a2fed554728cb5ca42a34715c20ac"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605554595.jsonl",
+      "sha256": "cca369d95dfa6f4663f78819d0c7b3f8d17e37021c6ac0c2e3f3ceceaaca43ef"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp16-16384-0.jsonl",
+      "sha256": "6aa87751cd587a5694329e6be4b0dfd62839d45333543cd07baf9a47847cb09e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-16384--605554752.jsonl",
+      "sha256": "157fc421b08a0069a78e231c6f389482a0a7d51b20a109ea5b72049e884e603b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605555885.jsonl",
+      "sha256": "c921916a5537c33ec3372ca6de7fc66f38661a886df15401f27679ce22c2fa12"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605556110.jsonl",
+      "sha256": "f7e6ef4541c29a103e0fcb5e8667ea7ead7a77b94c37fa522d5a3a21663e8fda"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-no-thermal-screen-fp32-4096--605556175.jsonl",
+      "sha256": "0ae4eca25a9a9875f11f552eaed82156d67ce43d94dd69a326be9e8ec184c0b8"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r0-p3.jsonl",
+      "sha256": "f755f241c2b48bc3937306fd56df17f83332c924b795718a7ec7f2dc93644192"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r1-p0.jsonl",
+      "sha256": "83ec5acfd79fa0f8fd663082c16cef16c3dc01f8fcb89af367490eb5d95bb39b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r2-p3.jsonl",
+      "sha256": "efbf7f28505c69ba8125c058fdde094b3a6f8c2e68cc00233a5447c751328bc7"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r1-p2.jsonl",
+      "sha256": "a372fbf547457616c2ad3e6bf9e0631764cd41f6d5f59ff9707a2a73e20c826f"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r1-p2.jsonl",
+      "sha256": "b02b396a814b5693dce811c6300125fa7eba9b0876102d363fbdca4635c618a3"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r0-p3.jsonl",
+      "sha256": "22c0b5baaffa59c8b0b5b11c2bc9a36e61e190fbc7f1b60ea2ecad866d3fb8e0"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r1-p1.jsonl",
+      "sha256": "2a5d3334cfcaf34c55adb22bd9c03de9c30989a7adfb9ab0a450adea96fd2af3"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r2-p0.jsonl",
+      "sha256": "413224e28e31a471d747709b7ff925b920d429b3f38f035652755f5f31c18424"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r1-p0.jsonl",
+      "sha256": "a8e5af20da8a0012eb5cd246da0f62947d3d5d30a66dd2ec5911decc41c6909c"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r1-p1.jsonl",
+      "sha256": "11c8d6d6dcff8dcfa11f8a66236ab0a010b0c67a80e3a8366036b34f318bb242"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r0-p0.jsonl",
+      "sha256": "9ed03f949cb3890594373f496bb35146f0b2872cc4dbe311bf8da11c92580a3c"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r1-p3.jsonl",
+      "sha256": "9e27a6951c540c6d720dca59345f026b4ee110be787bd092fddbc4391f05de9d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r2-p1.jsonl",
+      "sha256": "dab6bf4ea4b8089879bb9d6d97fbb21d4017894899578f6317b958622cc390da"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r2-p2.jsonl",
+      "sha256": "2a95b5b9bf9a2886c8df93a7699b67cdbf69ccd8f34892c6b8c283628b99471f"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r0-p0.jsonl",
+      "sha256": "e9d25f39ec87c2ddf16fa60e29da6bfdaf1ac4156ab694698931dda0d89864e1"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r2-p1.jsonl",
+      "sha256": "9708aaaac50b7f3997f8be40b025e7d7fe22f4bfcc974bf00d8d84fd6fdca350"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r0-p3.jsonl",
+      "sha256": "8cb856d80a4419fc8b91360c7ceda975079ae9bd529e31f2e78e1ec678a40d3b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r0-p2.jsonl",
+      "sha256": "5a71c1d132a8d2831adc39cb2a80eb0a17e82000ab2298ebebb46507b006bd95"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r1-p2.jsonl",
+      "sha256": "c5aef01e74f7f4078819ba3938754efa4f39b8ab83ae759cbaf076688a9245c9"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r1-p2.jsonl",
+      "sha256": "fb63adf999e3bd291479a4b72259f88b47559fcd2ab32f6e2e5f0523c5acfd8e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r2-p2.jsonl",
+      "sha256": "b198882680c29cdb8e9f053cf1d80724ecc4cfb2b90166fcb815976ff2206197"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r2-p1.jsonl",
+      "sha256": "61bfdd5725e34b073d2732fca06465ae716c9d0c0417d7d2aee359b159807ae3"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r2-p0.jsonl",
+      "sha256": "c03cf5e1bc2b5555d6a66955a3a9541663f366aea4f0d03d45fb090ec1ca9b64"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r2-p0.jsonl",
+      "sha256": "58e2bbfb008be41019b22bb950a9ff65489ade30f9a491b41c5ed6918a2fec69"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r1-p3.jsonl",
+      "sha256": "fe95ba1a58ee6443d1a055e0a034057c204f7a14d2fe394b6dc608e94e28610a"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r2-p3.jsonl",
+      "sha256": "acc32ef7610619f9997ad1b06b1c379bb8c52580bfaa5540c7040cde93f75b6d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r0-p1.jsonl",
+      "sha256": "2fa1ba54978e27df0ab2d738fdd22e2a32698fda81a3afc32859c0b14d6e2b39"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r1-p0.jsonl",
+      "sha256": "1d53932a9f306e3facda0409d87ba02e025d328edf1abe440a2981dbf3ef44ac"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r0-p0.jsonl",
+      "sha256": "0a7acaa22aab487f94c78d6a065bea0bdadf042353754bb77600223726209dbc"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r0-p2.jsonl",
+      "sha256": "0d8b0762692b484022c0d163f97a0bf8f15b5ec8fa5f23dce09df7fe7cf3b47f"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r2-p3.jsonl",
+      "sha256": "25cd54f42eaffe65b4f81135c1cdf185fc8fe3cff85f30f2a9c9cff0ef64cd34"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r0-p1.jsonl",
+      "sha256": "960f05c42a8f3531b7ee1cbe12bc642246e9c74c6295e4b4d47a6ff87e1a97de"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r2-p1.jsonl",
+      "sha256": "bbe1963275506703dbb76b69d3bb285c9501ea8f48580251ae03bf1a2dcc9885"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r0-p0.jsonl",
+      "sha256": "3c65c058e3cbd90f9d10709d2445c47398c95148b4060ff9b9444ff4ae4dc818"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r1-p0.jsonl",
+      "sha256": "de057b28b8bf4980f6904d500a3fcde85472903d23c2cabc35c99cd509793398"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r2-p2.jsonl",
+      "sha256": "1bc60e2c1f23dd1d86313b7df231efae338afc85acf667873b562fb8297d0290"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r1-p3.jsonl",
+      "sha256": "f75e431f5d890fbc794a9bd07ab93892ed9f1dab8d29bbb55abaf3f149f967b8"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r2-p2.jsonl",
+      "sha256": "1a55ed592d8e437e05f3c5aef8f4db3dbfdf47a062e6bfc8c252697eeeeb6045"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r1-p1.jsonl",
+      "sha256": "66a08250062c31369f30387301c03f17977f8aa7b8c7dd6bac90f817d322a6a4"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r2-p2.jsonl",
+      "sha256": "73f037cdb0e4d921a4c423c5ba7979cf2f1ef9358e3644c0ddf35798685b4db5"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r0-p1.jsonl",
+      "sha256": "cf5cbadb08fdea1bf496a7aa104f8b4ff5922f5a061b0d972a07d6a942941a2d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r1-p2.jsonl",
+      "sha256": "f16661548f32061bf6a6ab503eb726436448f0ae2479cc82253f53501bc72bb9"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r0-p0.jsonl",
+      "sha256": "f03e5c2869672d767718408cbc5a09a5be0b4b89876494a82ef6a8b69895c9dd"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r0-p2.jsonl",
+      "sha256": "d3477ff4d5bbbbe8a2f6dd0e72a597cebee1846f40c3ef7a05202bca3217cf5f"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r0-p3.jsonl",
+      "sha256": "12f07ce4eec15fbc908a33bd845b4e339e4376aa3df1fa5e0c9fb69ebc4aa62b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r0-p2.jsonl",
+      "sha256": "9c2910805cf2a1b7cf355f2d6192ff8a77ab800f6f0a40457045b8cb33a34e68"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r2-p3.jsonl",
+      "sha256": "e43e89e0ab2e509794b7c62fb56f4324d6927dd300ff607e8abd1ed40d1efc3e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r2-p1.jsonl",
+      "sha256": "4e66bf648d03612f9921b29f9f668ed9c888410d5f08a77d77e0558c612fa744"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r2-p2.jsonl",
+      "sha256": "36cdc78bb39530db249c5a6c4f73abf0685a13e0470deebe17796fa7a473652c"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r0-p1.jsonl",
+      "sha256": "10af4ca38decd0b28b0dde4ee552f38f5fa510e034a201d17eedbc77f4d0bb34"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r1-p3.jsonl",
+      "sha256": "649504fd5d5261c4f0add11f861518ee8fb3eef6bfdf8813a2372904a7423d5b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r2-p0.jsonl",
+      "sha256": "972b202eecf7f2f6ea6a3a514da28316e4970e6bdb833f40860d982169cceac9"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r0-p0.jsonl",
+      "sha256": "02a1e51af4385e1bbd17ed758b6d46ee312b68872885a45623404f7a934e7b3e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r2-p0.jsonl",
+      "sha256": "dfd979395588692671347fa75058b96bb27bfb04c90a86c053e2a4b3e70a1929"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r1-p2.jsonl",
+      "sha256": "6d4430ff3ef74bb1c3f54f8147bc27de925a49ee426ab23cdb4a2da6b9245956"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r0-p2.jsonl",
+      "sha256": "0c74921b5a0039b8221bada80083c7a5de0da1257acf687a350847b98a746956"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r1-p0.jsonl",
+      "sha256": "fe1dd83a36fbfeb9d8797de6ac446e5b8320a7b463e86c4ea040c663fb21b475"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r2-p0.jsonl",
+      "sha256": "bb90ad3d0e68a89e6f0e3e2a748c863b1fff382d3080beb6a4ec2bb40c16a417"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r1-p1.jsonl",
+      "sha256": "319c475ace9540214e9ef8f673a2f88bee056f585e44e4e745338ab319c00469"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r0-p3.jsonl",
+      "sha256": "61a84d3c825b551a770881022aa1c21cdba0e7cac73749c8d5a61339d6e1fa5d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r1-p0.jsonl",
+      "sha256": "efe3b486063e57ce39ad77e6bbac7cdc4c03327c726bef7c0ebc380a5387194d"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555082-r2-p3.jsonl",
+      "sha256": "b57572328254cbf804000f276e5824f6ade1a2bdd867af202937b96db5b6c23b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r1-p3.jsonl",
+      "sha256": "281cf2e99482b6eba14fdf99dbb7170fd6894853a14f492b6fa058b761c6d299"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r0-p2.jsonl",
+      "sha256": "bbdeaacb5d6d718963307c7801ebcac9677373e87c3062fd091a3448b827e550"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r1-p1.jsonl",
+      "sha256": "65a92e44dd13ce01889712a4f2b45a2b6754f2229f98739b65c329a1463c77d0"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r0-p1.jsonl",
+      "sha256": "fd19a794b880a42c82fd502975c3668d1c2235087f8fa4702bdcf9383a9c796e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r2-p3.jsonl",
+      "sha256": "bb9cba1873455615808dcb3f5f970ba94e2abc191e6fe714a7b094a4e4064850"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605556066-r0-p3.jsonl",
+      "sha256": "c4dbc37d9fd4cf8be890631ec533660ca832c3fbd40132496174ba444d48881e"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-4096--605555080-r0-p1.jsonl",
+      "sha256": "5970cedf12a73d077e37e13b100777330c42231190391b9dcb4172ab483e31e6"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560019-r1-p1.jsonl",
+      "sha256": "471a240f6e50fb59e6bee74ad6adf1b7397ff04e0f3d80c82ff7d8a63dd134aa"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp16-16384--605560029-r1-p3.jsonl",
+      "sha256": "04d3387f72fae969117a97a1396b335b59ad997a045415426fb2c4f51d64ba5b"
+    },
+    {
+      "file": "/home/jyhe/mi50-debug-logs/optimization-standard-20261222/guard-pairednt-fp32-16384--605555080-r2-p1.jsonl",
+      "sha256": "9ac8bc84dd115b50af74b61a2cac66e007779160030ca0288b40aa21638aa1e2"
+    }
+  ],
+  "limitations": [
+    "Shortlist had 11 explicit candidates plus default per shape, total 12 processes",
+    "Initial screening wrapper retained pre-process cooling admission for early candidates until removed during FP16 screening. Formal paired measurements have no thermal admission or stop gates.",
+    "Screening used three seeds with one cold matmul and addmm each, no deliberately corrupted negative control in screening. All 72 formal blocks include CPU-double 1024 samples and corrupted negative control.",
+    "FP32 16384 candidate groups were measured sequentially with differing thermal histories. Both show small consistent paired improvements. Profile chooses -605555080 for its larger paired ratio and stable range.",
+    "Independent monitor samples at 0.5 seconds and dedicated formal temperature recorder at 0.1 seconds, physical instantaneous peaks may be missed."
+  ]
+}

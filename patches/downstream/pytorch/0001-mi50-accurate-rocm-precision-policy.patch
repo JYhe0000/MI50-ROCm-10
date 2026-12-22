@@ -1,0 +1,23 @@
+diff --git a/torch/cuda/__init__.py b/torch/cuda/__init__.py
+index 160198e7..7fa9d335 100644
+--- a/torch/cuda/__init__.py
++++ b/torch/cuda/__init__.py
+@@ -190,9 +190,16 @@ def is_available() -> bool:
+ 
+ def is_bf16_supported(including_emulation: bool = True):
+     r"""Return a bool indicating if the current CUDA/ROCm device supports dtype bfloat16."""
+-    # Check for ROCm, if true return true, no ROCM_VERSION check required,
+-    # since it is supported on AMD GPU archs.
++    # ROCm devices differ: Vega20/gfx906 has no native BF16 arithmetic even
++    # though HIP can represent the dtype through conversion/emulation. Keep
++    # this capability query honest for the MI50 compatibility build.
+     if torch.version.hip:
++        if not is_available():
++            return False
++        device = torch.cuda.current_device()
++        arch = torch.cuda.get_device_properties(device).gcnArchName
++        if arch.startswith("gfx906"):
++            return False
+         return True
+ 
+     # If CUDA is not available, than it does not support bf16 either

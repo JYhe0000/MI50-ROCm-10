@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "measurement": "thermal-limited paired screening, 1 warmup / 1 timed call, six rounds; not original 5/20 benchmark",
+  "max_temperature_c": 56,
+  "comparisons": [
+    {
+      "dtype": "fp32",
+      "size": 8192,
+      "rounds": 6,
+      "default_tflops": 9.12795898584671,
+      "selected_tflops": 9.724205751427387,
+      "gain_pct": 6.53209295205186
+    },
+    {
+      "dtype": "fp16",
+      "size": 8192,
+      "rounds": 6,
+      "default_tflops": 16.41013683606512,
+      "selected_tflops": 17.597643405636656,
+      "gain_pct": 7.236420886885675
+    }
+  ],
+  "validation": {
+    "cases": 12,
+    "samples_per_case": 1024,
+    "seeds": [
+      1337,
+      1338,
+      1339
+    ],
+    "operations": [
+      "matmul",
+      "addmm-alpha-beta"
+    ],
+    "max_temperature_c": 55.0,
+    "max_relative_norm": {
+      "fp32": 1.7087448252702106e-06,
+      "fp16": 0.00022975731843163957
+    }
+  },
+  "library_sha256": {
+    "librocblas.so.5.6": "9060ef82f6f26f81fa5e2cb90ae1aab033c9c76ee168165d9361f5e293d42950",
+    "libhipblaslt.so.1.4": "902791a220b2083d14330cef6100b45daa47688aaae85c1847b16cbed5cca64a"
+  }
+}

@@ -1,0 +1,1365 @@
+diff --git a/projects/hiptensor/CMakeLists.txt b/projects/hiptensor/CMakeLists.txt
+index 7d25def1..33907be4 100644
+--- a/projects/hiptensor/CMakeLists.txt
++++ b/projects/hiptensor/CMakeLists.txt
+@@ -184,6 +184,13 @@ option(HIPTENSOR_ENABLE_CONTRACTION "Build matrix-core contraction kernels" ${_h
+ if(HIPTENSOR_ENABLE_CONTRACTION AND NOT _hiptensor_contraction_default)
+     message(FATAL_ERROR "gfx906 requires HIPTENSOR_ENABLE_CONTRACTION=OFF")
+ endif()
++option(HIPTENSOR_ENABLE_DL_CONTRACTION "Enable gfx906 FP32 DL contraction" OFF)
++if(HIPTENSOR_ENABLE_DL_CONTRACTION)
++    if(NOT GPU_TARGETS STREQUAL "gfx906" OR HIPTENSOR_ENABLE_CONTRACTION)
++        message(FATAL_ERROR "DL integration requires GPU_TARGETS=gfx906 and matrix-core contraction OFF")
++    endif()
++endif()
++add_compile_definitions(HIPTENSOR_ENABLE_DL_CONTRACTION=$<BOOL:${HIPTENSOR_ENABLE_DL_CONTRACTION}>)
+ add_compile_definitions(HIPTENSOR_ENABLE_CONTRACTION=$<BOOL:${HIPTENSOR_ENABLE_CONTRACTION}>)
+ message(STATUS "HIPTENSOR_ENABLE_CONTRACTION=${HIPTENSOR_ENABLE_CONTRACTION}")
+ message(STATUS "GPU_TARGETS=${GPU_TARGETS}")
+diff --git a/projects/hiptensor/library/src/contraction/contraction_selection.cpp b/projects/hiptensor/library/src/contraction/contraction_selection.cpp
+index 6185c9ea..25e1f089 100644
+--- a/projects/hiptensor/library/src/contraction/contraction_selection.cpp
++++ b/projects/hiptensor/library/src/contraction/contraction_selection.cpp
+@@ -83,26 +83,33 @@ namespace hiptensor
+                                       ContractionUnaryOps const&         unaryOps,
+                                       const uint64_t                     workspaceSize)
+     {
+-        // Make sure that we calculate full element space incase strides are not packed.
+-        auto sizeA = elementsFromLengths(a_ms_ks_lengths) * hiptensorDataTypeSize(typeA);
+-        auto sizeB = elementsFromLengths(b_ns_ks_lengths) * hiptensorDataTypeSize(typeB);
+-        auto sizeD = 0;
+-        if(typeD != NONE_TYPE)
+-        {
+-            sizeD = elementsFromLengths(d_ms_ns_lengths) * hiptensorDataTypeSize(typeD);
+-        }
+-        auto sizeE = elementsFromLengths(e_ms_ns_lengths) * hiptensorDataTypeSize(typeE);
+-
+-        void *A_d, *B_d, *D_d, *E_d, *wspace;
+-
+-        /*
+-         * `alpha` and `beta` are void pointer. hiptensor uses readVal to load the value of alpha.
+-         * ```
+-         * alphaF = hiptensor::readVal<float>(
+-         *      alpha, convertToComputeType(HipTensorDataType_v<typename Traits::ComputeDataT>));
+-         * ```
+-         * Hence, the `alpha` and `bete` need to point to a ComputeData value
+-         */
++        // The timing buffers must cover descriptor spans, not just products of
++        // lengths: DL supports row gaps and would otherwise access past them.
++        auto tensorBytes = [](auto const& lengths, auto const& strides, auto type) {
++            if(type == NONE_TYPE) return std::size_t{0};
++            std::size_t elements = 1;
++            if(strides.empty())
++                elements = elementsFromLengths(lengths);
++            else
++                for(std::size_t i = 0; i < lengths.size(); ++i)
++                    elements += (lengths[i] - 1) * strides[i];
++            return elements * hiptensorDataTypeSize(type);
++        };
++        const auto sizeA = tensorBytes(a_ms_ks_lengths, a_ms_ks_strides, typeA);
++        const auto sizeB = tensorBytes(b_ns_ks_lengths, b_ns_ks_strides, typeB);
++        const auto sizeD = tensorBytes(d_ms_ns_lengths, d_ms_ns_strides, typeD);
++        const auto sizeE = tensorBytes(e_ms_ns_lengths, e_ms_ns_strides, typeE);
++
++        void *A_d = nullptr, *B_d = nullptr, *D_d = nullptr, *E_d = nullptr, *wspace = nullptr;
++
++        CHECK_HIP_ALLOC(hipMalloc(&A_d, sizeA));
++        CHECK_HIP_ALLOC(hipMalloc(&B_d, sizeB));
++        if(sizeD > 0)
++            CHECK_HIP_ALLOC(hipMalloc(&D_d, sizeD));
++        CHECK_HIP_ALLOC(hipMalloc(&E_d, sizeE));
++        if(workspaceSize > 0)
++            CHECK_HIP_ALLOC(hipMalloc(&wspace, workspaceSize));
++
+         ScalarData alpha;
+         ScalarData beta;
+         if(computeType == HIPTENSOR_COMPUTE_DESC_C32F || computeType == HIPTENSOR_COMPUTE_DESC_C64F)
+@@ -116,12 +123,6 @@ namespace hiptensor
+             writeVal(&beta, computeType, ScalarData(computeType, 1.03));
+         }
+ 
+-        CHECK_HIP_ALLOC(hipMalloc(&A_d, sizeA));
+-        CHECK_HIP_ALLOC(hipMalloc(&B_d, sizeB));
+-        CHECK_HIP_ALLOC(hipMalloc(&D_d, sizeD));
+-        CHECK_HIP_ALLOC(hipMalloc(&E_d, sizeE));
+-        CHECK_HIP_ALLOC(hipMalloc(&wspace, workspaceSize));
+-
+         std::string          best_op_name;
+         ContractionSolution* bestSolution = nullptr;
+         PerfMetrics          bestMetrics  = {
+@@ -215,11 +216,11 @@ namespace hiptensor
+             idx++;
+         }
+ 
+-        CHECK_HIP_ALLOC(hipFree(A_d));
+-        CHECK_HIP_ALLOC(hipFree(B_d));
+-        CHECK_HIP_ALLOC(hipFree(D_d));
+-        CHECK_HIP_ALLOC(hipFree(E_d));
+-        CHECK_HIP_ALLOC(hipFree(wspace));
++        if(A_d) CHECK_HIP_ALLOC(hipFree(A_d));
++        if(B_d) CHECK_HIP_ALLOC(hipFree(B_d));
++        if(D_d) CHECK_HIP_ALLOC(hipFree(D_d));
++        if(E_d) CHECK_HIP_ALLOC(hipFree(E_d));
++        if(wspace) CHECK_HIP_ALLOC(hipFree(wspace));
+ 
+         *winner = bestSolution;
+ 
+diff --git a/projects/hiptensor/library/src/contraction/contraction_solution_impl.hpp b/projects/hiptensor/library/src/contraction/contraction_solution_impl.hpp
+index a034dd75..ba197b56 100644
+--- a/projects/hiptensor/library/src/contraction/contraction_solution_impl.hpp
++++ b/projects/hiptensor/library/src/contraction/contraction_solution_impl.hpp
+@@ -154,6 +154,7 @@ namespace hiptensor
+                 return std::vector<ck::index_t>(v.begin(), v.end());
+             };
+ 
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+             //Apply CK ColMajor strides for col major layout
+             if(isColMajorLayout(a_ms_ks_strides, a_ms_ks_lengths))
+                 normal_a_ms_ks_strides
+@@ -168,6 +169,7 @@ namespace hiptensor
+                 normal_e_ms_ns_strides
+                     = applyCKColMajorStridesOptimizationForContraction(normal_e_ms_ns_lengths);
+ 
++#endif
+             // Initialize the argument pointer
+             if constexpr(std::is_same_v<typename Traits::AOp, ck::tensor_operation::element_wise::PassThrough> 
+                       && std::is_same_v<typename Traits::BOp, ck::tensor_operation::element_wise::PassThrough> 
+@@ -332,6 +334,7 @@ namespace hiptensor
+                 return std::vector<ck::index_t>(v.begin(), v.end());
+             };
+ 
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+             //Apply CK ColMajor strides for col major layout
+             if(isColMajorLayout(a_ms_ks_strides, a_ms_ks_lengths))
+                 normal_a_ms_ks_strides
+@@ -343,6 +346,7 @@ namespace hiptensor
+                 normal_e_ms_ns_strides
+                     = applyCKColMajorStridesOptimizationForContraction(normal_e_ms_ns_lengths);
+ 
++#endif
+             // Initialize the argument pointer
+             if constexpr(
+                 std::is_same_v<
+diff --git a/projects/hiptensor/library/src/contraction/contraction_solution_instances.cpp b/projects/hiptensor/library/src/contraction/contraction_solution_instances.cpp
+index 1e4a7d5e..d3554262 100644
+--- a/projects/hiptensor/library/src/contraction/contraction_solution_instances.cpp
++++ b/projects/hiptensor/library/src/contraction/contraction_solution_instances.cpp
+@@ -34,19 +34,36 @@
+ #include <ck/utility/tuple.hpp>
+ #include <hip/hip_complex.h>
+ 
++#if HIPTENSOR_ENABLE_DL_CONTRACTION
++#include "dl/factory.hpp"
++#endif
++
+ #if HIPTENSOR_ENABLE_CONTRACTION
+ // Ensure access to
+ #include "device/hiptensor_contraction_bilinear_instances.hpp"
+ #include "device/hiptensor_contraction_bilinear_unary_ops_instances.hpp"
+ #include "device/hiptensor_contraction_scale_instances.hpp"
+ #include "device/hiptensor_contraction_scale_unary_ops_instances.hpp"
+-
+ #endif
+ 
+ namespace hiptensor
+ {
+     ContractionSolutionInstances::ContractionSolutionInstances()
+     {
++#if HIPTENSOR_ENABLE_DL_CONTRACTION
++        auto addDl = [this](auto flag) {
++            constexpr bool bilinear = decltype(flag)::value;
++            using Op = hiptensor::dl::ContractionBase<6,6,6,bilinear>;
++            std::vector<std::unique_ptr<Op>> operations;
++            hiptensor::dl::append_dl_instances<6,6,6,bilinear>(operations);
++            std::vector<std::unique_ptr<ContractionSolution>> solutions;
++            for(auto& op : operations)
++                solutions.push_back(std::make_unique<ContractionSolutionImpl<Op>>(std::move(op)));
++            registerSolutions(std::move(solutions));
++        };
++        addDl(std::false_type{});
++        addDl(std::true_type{});
++#endif
+ #if HIPTENSOR_ENABLE_CONTRACTION
+         // Register all the solutions exactly once
+ 
+diff --git a/projects/hiptensor/library/src/contraction/hiptensor_contraction.cpp b/projects/hiptensor/library/src/contraction/hiptensor_contraction.cpp
+index 51b3e227..e818db0b 100644
+--- a/projects/hiptensor/library/src/contraction/hiptensor_contraction.cpp
++++ b/projects/hiptensor/library/src/contraction/hiptensor_contraction.cpp
+@@ -23,8 +23,10 @@
+  * THE SOFTWARE.
+  *
+  *******************************************************************************/
++#include <algorithm>
+ #include <set>
+ #include <unordered_map>
++#include <vector>
+ 
+ #include <hiptensor/hiptensor.h>
+ 
+@@ -72,18 +74,10 @@ hiptensorStatus_t contractionGetWorkspaceSize(const hiptensorHandle_t
+                                               const hiptensorWorksizePreference_t  workspacePref,
+                                               uint64_t*                            workspaceSize)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -176,18 +170,10 @@ hiptensorStatus_t hiptensorCreateContraction(const hiptensorHandle_t
+                                              const int32_t                      modeD[],
+                                              const hiptensorComputeDescriptor_t descCompute)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -210,7 +196,31 @@ hiptensorStatus_t hiptensorCreateContraction(const hiptensorHandle_t
+         return checkResult;
+     }
+ 
+-    if(!handle->getDevice().matrixCoreSupport(descCompute))
++#if HIPTENSOR_ENABLE_DL_CONTRACTION
++    // gfx906 DL kernels cover only real FP32 Scale/Bilinear with identity ops.
++    // Trinary contraction remains separately gated and unsupported.
++    if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906
++       && (descCompute != HIPTENSOR_COMPUTE_DESC_32F
++           || descA->mType != HIPTENSOR_R_32F || descB->mType != HIPTENSOR_R_32F
++           || descD->mType != HIPTENSOR_R_32F || opA != HIPTENSOR_OP_IDENTITY
++           || opB != HIPTENSOR_OP_IDENTITY || opC != HIPTENSOR_OP_IDENTITY
++           || ((descC == nullptr) != (modeC == nullptr))
++           || (descC != nullptr
++               && (descC->mType != HIPTENSOR_R_32F
++                   || descC->mLengths != descD->mLengths
++                   || descC->mStrides != descD->mStrides
++                   || !std::equal(modeC,
++                                  modeC + descC->mLengths.size(),
++                                  modeD)))))
++    {
++        return HIPTENSOR_STATUS_NOT_SUPPORTED;
++    }
++#endif
++
++    if(!handle->getDevice().matrixCoreSupport(descCompute)
++       && !(HIPTENSOR_ENABLE_DL_CONTRACTION
++            && handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906
++            && descCompute == HIPTENSOR_COMPUTE_DESC_32F))
+     {
+         return HIPTENSOR_STATUS_ARCH_MISMATCH;
+     }
+@@ -286,18 +296,10 @@ hiptensorStatus_t hiptensorContract(const hiptensorHandle_t handle,
+                                     uint64_t                workspaceSize,
+                                     hipStream_t             stream)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -515,18 +517,10 @@ hiptensorStatus_t contractionCreatePlanPreference(const hiptensorHandle_t   hand
+                                                   hiptensorAlgo_t           algo,
+                                                   hiptensorJitMode_t        jitMode)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -602,18 +596,10 @@ hiptensorStatus_t contractionInitPlan(const hiptensorHandle_t              handl
+                                       const hiptensorPlanPreference_t      pref,
+                                       uint64_t                             workspaceSizeLimit)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -693,6 +679,41 @@ hiptensorStatus_t contractionInitPlan(const hiptensorHandle_t              handl
+ 
+     candidates = toContractionSolutionVec(solutionQ.solutions());
+ 
++#if HIPTENSOR_ENABLE_DL_CONTRACTION
++    // Filter DL adapters by their exact layout/tile constraints before the
++    // default brute-force selector sees them. Other backends retain the
++    // existing selection flow on their supported architectures.
++    if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
++    {
++        std::erase_if(candidates, [&](hiptensor::ContractionSolution* solution) {
++            return !solution->initArgs(nullptr,
++                                       nullptr,
++                                       nullptr,
++                                       nullptr,
++                                       nullptr,
++                                       nullptr,
++                                       hiptensor::getTensorLengths(desc->mDescA),
++                                       hiptensor::getTensorStrides(desc->mDescA),
++                                       desc->mModeA,
++                                       hiptensor::getTensorLengths(desc->mDescB),
++                                       hiptensor::getTensorStrides(desc->mDescB),
++                                       desc->mModeB,
++                                       hiptensor::getTensorLengths(desc->mDescC),
++                                       hiptensor::getTensorStrides(desc->mDescC),
++                                       desc->mModeC,
++                                       hiptensor::getTensorLengths(desc->mDescD),
++                                       hiptensor::getTensorStrides(desc->mDescD),
++                                       desc->mModeD,
++                                       {},
++                                       nullptr);
++        });
++        if(candidates.empty())
++        {
++            return HIPTENSOR_STATUS_NOT_SUPPORTED;
++        }
++    }
++#endif
++
+     // Measure timing for solution selection
+     hipEvent_t startEvent, stopEvent;
+     CHECK_HIP_ERROR(hipEventCreate(&startEvent));
+@@ -984,18 +1005,10 @@ hiptensorStatus_t hiptensorCreateContractionTrinary(
+     const int32_t                      modeE[],
+     const hiptensorComputeDescriptor_t descCompute)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -1101,18 +1114,10 @@ hiptensorStatus_t contractionTrinaryGetWorkspaceSize(
+     const hiptensorWorksizePreference_t  workspacePref,
+     uint64_t*                            workspaceSizeEstimate)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -1223,18 +1228,10 @@ hiptensorStatus_t contractionTrinaryInitPlan(
+     const hiptensorPlanPreference_t      pref,
+     uint64_t                             workspaceSizeLimit)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+@@ -1479,18 +1476,10 @@ hiptensorStatus_t hiptensorContractTrinary(const hiptensorHandle_t handle,
+                                            uint64_t                workspaceSize,
+                                            hipStream_t             stream)
+ {
+-    // Partial backends keep the contraction ABI and reject before kernel selection.
+-    if(handle == nullptr)
+-    {
+-        return HIPTENSOR_STATUS_NOT_INITIALIZED;
+-    }
+-#if HIPTENSOR_ENABLE_CONTRACTION
++    if(handle == nullptr) return HIPTENSOR_STATUS_NOT_INITIALIZED;
++#if !HIPTENSOR_ENABLE_DL_CONTRACTION
+     if(handle->getDevice().getGcnArch() == hiptensor::HipDevice::hipGcnArch_t::GFX906)
+-    {
+         return HIPTENSOR_STATUS_NOT_SUPPORTED;
+-    }
+-#else
+-    return HIPTENSOR_STATUS_NOT_SUPPORTED;
+ #endif
+ 
+     using hiptensor::Logger;
+diff --git a/projects/hiptensor/library/src/hip_device.cpp b/projects/hiptensor/library/src/hip_device.cpp
+index 35d7d9ec..7f333f3b 100644
+--- a/projects/hiptensor/library/src/hip_device.cpp
++++ b/projects/hiptensor/library/src/hip_device.cpp
+@@ -158,6 +158,17 @@ namespace hiptensor
+                     || mGcnArch == HipDevice::hipGcnArch_t::GFX942
+                     || mGcnArch == HipDevice::hipGcnArch_t::GFX950);
+         case HIPTENSOR_COMPUTE_DESC_32F:
++#if HIPTENSOR_ENABLE_DL_CONTRACTION
++            if(mGcnArch == HipDevice::hipGcnArch_t::GFX906)
++            {
++                return true;
++            }
++#endif
++            return (mGcnArch == HipDevice::hipGcnArch_t::GFX908
++                    || mGcnArch == HipDevice::hipGcnArch_t::GFX90A
++                    || mGcnArch == HipDevice::hipGcnArch_t::GFX942
++                    || mGcnArch == HipDevice::hipGcnArch_t::GFX950
++                    || mGcnArch == HipDevice::hipGcnArch_t::GFX1250);
+         case HIPTENSOR_COMPUTE_DESC_C32F:
+             return (mGcnArch == HipDevice::hipGcnArch_t::GFX908
+                     || mGcnArch == HipDevice::hipGcnArch_t::GFX90A
+diff --git a/projects/hiptensor/library/src/include/ck/tensor_operation/gpu/grid/gridwise_gemm_dl_multiple_d.hpp b/projects/hiptensor/library/src/include/ck/tensor_operation/gpu/grid/gridwise_gemm_dl_multiple_d.hpp
+new file mode 100644
+index 00000000..1b8a13f2
+--- /dev/null
++++ b/projects/hiptensor/library/src/include/ck/tensor_operation/gpu/grid/gridwise_gemm_dl_multiple_d.hpp
+@@ -0,0 +1,690 @@
++// Copyright (c) Advanced Micro Devices, Inc., or its affiliates.
++// SPDX-License-Identifier: MIT
++
++#pragma once
++
++#include "ck/utility/common_header.hpp"
++#include "ck/tensor_description/multi_index_transform_helper.hpp"
++#include "ck/tensor_description/tensor_descriptor.hpp"
++#include "ck/tensor_description/tensor_descriptor_helper.hpp"
++#include "ck/tensor_operation/gpu/grid/block_to_ctile_map.hpp"
++#include "ck/tensor_operation/gpu/grid/gridwise_gemm_pipeline_v1.hpp"
++#include "ck/tensor_operation/gpu/block/blockwise_gemm_dl_v2r3.hpp"
++#include "ck/tensor_operation/gpu/block/blockwise_tensor_slice_transfer_v5r1.hpp"
++#include "ck/tensor_operation/gpu/block/thread_group_tensor_slice_transfer_v7.hpp"
++#include "ck/tensor_operation/gpu/thread/threadwise_tensor_slice_transfer.hpp"
++#include "ck/tensor_operation/gpu/thread/threadwise_tensor_slice_set.hpp"
++#include "ck/tensor_operation/gpu/element/element_wise_operation.hpp"
++
++namespace ck {
++
++template <index_t BlockSize,
++          typename FloatAB,
++          typename FloatAcc,
++          typename DsDataType,
++          typename FloatC,
++          typename AElementwiseOperation,
++          typename BElementwiseOperation,
++          typename CDEElementwiseOperation,
++          InMemoryDataOperationEnum CGlobalMemoryDataOperation,
++          typename AGridDesc_K0_M_K1,
++          typename BGridDesc_K0_N_K1,
++          typename CGridDesc_M_N,
++          index_t MPerBlock,
++          index_t NPerBlock,
++          index_t K0PerBlock,
++          index_t K1Value,
++          index_t M1PerThreadM111,
++          index_t N1PerThreadN111,
++          index_t KPerThread,
++          typename M11N11ThreadClusterM110Xs,
++          typename M11N11ThreadClusterN110Xs,
++          typename ABlockTransferThreadSliceLengths_K0_M0_M1_K1,
++          typename ABlockTransferThreadClusterLengths_K0_M0_M1_K1,
++          typename ABlockTransferThreadClusterArrangeOrder,
++          typename ABlockTransferSrcAccessOrder,
++          typename ABlockTransferSrcVectorTensorLengths_K0_M0_M1_K1,
++          typename ABlockTransferSrcVectorTensorContiguousDimOrder,
++          typename ABlockTransferDstVectorTensorLengths_K0_M0_M1_K1,
++          typename BBlockTransferThreadSliceLengths_K0_N0_N1_K1,
++          typename BBlockTransferThreadClusterLengths_K0_N0_N1_K1,
++          typename BBlockTransferThreadClusterArrangeOrder,
++          typename BBlockTransferSrcAccessOrder,
++          typename BBlockTransferSrcVectorTensorLengths_K0_N0_N1_K1,
++          typename BBlockTransferSrcVectorTensorContiguousDimOrder,
++          typename BBlockTransferDstVectorTensorLengths_K0_N0_N1_K1,
++          typename CThreadTransferSrcDstAccessOrder,
++          index_t CThreadTransferSrcDstVectorDim,
++          index_t CThreadTransferDstScalarPerVector>
++struct GridwiseGemmDlMultipleD_km_kn_mn
++{
++    static constexpr index_t NumDTensor = DsDataType::Size();
++
++    static constexpr auto I0 = Number<0>{};
++    static constexpr auto I1 = Number<1>{};
++    static constexpr auto I2 = Number<2>{};
++    static constexpr auto I3 = Number<3>{};
++
++    // K1 should be Number<...>
++    static constexpr auto K1 = Number<K1Value>{};
++
++    // ck::Tuple<const D0DataType*, const D1DataType*, ...>
++    static constexpr auto MakeDsGridPointer()
++    {
++        return generate_tuple(
++            [&](auto i) {
++                using DDataType = remove_cvref_t<tuple_element_t<i.value, DsDataType>>;
++
++                return static_cast<const DDataType*>(nullptr);
++            },
++            Number<NumDTensor>{});
++    }
++
++    __host__ __device__ static constexpr index_t GetSharedMemoryNumberOfByte()
++    {
++        // TODO: change this. I think it needs multi-dimensional alignment
++        constexpr auto max_lds_align = K1;
++
++        // TODO: check alignment
++        // A matrix in LDS memory, dst of blockwise copy
++        constexpr auto a_block_desc_k_m = make_naive_tensor_descriptor_aligned(
++            make_tuple(Number<K0PerBlock>{}, Number<MPerBlock>{}, K1), max_lds_align);
++
++        // TODO: check alignment
++        // B matrix in LDS memory, dst of blockwise copy
++        constexpr auto b_block_desc_k_n = make_naive_tensor_descriptor_aligned(
++            make_tuple(Number<K0PerBlock>{}, Number<NPerBlock>{}, K1), max_lds_align);
++
++        // TODO: check alignment
++        // LDS allocation for A and B: be careful of alignment
++        constexpr auto a_block_aligned_space_size =
++            math::integer_least_multiple(a_block_desc_k_m.GetElementSpaceSize(), max_lds_align);
++
++        constexpr auto b_block_aligned_space_size =
++            math::integer_least_multiple(b_block_desc_k_n.GetElementSpaceSize(), max_lds_align);
++
++        return 2 * (a_block_aligned_space_size + b_block_aligned_space_size) * sizeof(FloatAB);
++    }
++
++    __host__ __device__ static constexpr bool
++    CheckValidity(const AGridDesc_K0_M_K1& a_grid_desc_k0_m_k1,
++                  const BGridDesc_K0_N_K1& b_grid_desc_k0_n_k1,
++                  const CGridDesc_M_N& c_grid_desc_m_n)
++    {
++        constexpr long_index_t TwoGB = (long_index_t{1} << 31);
++
++        if(!(a_grid_desc_k0_m_k1.GetElementSpaceSize() * sizeof(FloatAB) <= TwoGB &&
++             b_grid_desc_k0_n_k1.GetElementSpaceSize() * sizeof(FloatAB) <= TwoGB &&
++             c_grid_desc_m_n.GetElementSpaceSize() * sizeof(FloatC) <= TwoGB))
++        {
++            return false;
++        }
++
++        const auto M  = a_grid_desc_k0_m_k1.GetLength(I1);
++        const auto N  = b_grid_desc_k0_n_k1.GetLength(I1);
++        const auto K0 = a_grid_desc_k0_m_k1.GetLength(I0);
++
++        // TODO: also check validity of all components (blockwise-copy, threadwise-copy, etc)
++
++        return (M == c_grid_desc_m_n.GetLength(I0) && N == c_grid_desc_m_n.GetLength(I1) &&
++                K0 == b_grid_desc_k0_n_k1.GetLength(I0) &&
++                K1 == a_grid_desc_k0_m_k1.GetLength(I2) &&
++                K1 == b_grid_desc_k0_n_k1.GetLength(I2)) &&
++               (M % MPerBlock == 0 && N % NPerBlock == 0 && K0 % K0PerBlock == 0);
++    }
++
++    __host__ __device__ static constexpr index_t CalculateGridSize(index_t M, index_t N)
++    {
++        const index_t grid_size = (M / MPerBlock) * (N / NPerBlock);
++
++        return grid_size;
++    }
++
++    __host__ __device__ static constexpr bool CalculateHasMainKBlockLoop(index_t K0)
++    {
++        const bool has_main_k_block_loop = (K0 + K0PerBlock) / (2 * K0PerBlock) > 1;
++
++        return has_main_k_block_loop;
++    }
++
++    __host__ __device__ static constexpr bool CalculateHasDoubleTailKBlockLoop(index_t K0)
++    {
++        const bool has_double_tail_k_block_loop = (K0 / K0PerBlock) % 2 == 0;
++
++        return has_double_tail_k_block_loop;
++    }
++
++    __host__ __device__ static constexpr auto
++    MakeAGridDescriptor_K0_M0_M1_K1(const AGridDesc_K0_M_K1& a_grid_desc_k0_m_k1)
++    {
++        const auto K0 = a_grid_desc_k0_m_k1.GetLength(I0);
++        const auto M  = a_grid_desc_k0_m_k1.GetLength(I1);
++
++        const auto M1 = Number<MPerBlock>{};
++        const auto M0 = M / M1;
++
++        const auto a_grid_desc_k0_m0_m1_k1 =
++            transform_tensor_descriptor(a_grid_desc_k0_m_k1,
++                                        make_tuple(make_pass_through_transform(K0),
++                                                   make_unmerge_transform(make_tuple(M0, M1)),
++                                                   make_pass_through_transform(K1)),
++                                        make_tuple(Sequence<0>{}, Sequence<1>{}, Sequence<2>{}),
++                                        make_tuple(Sequence<0>{}, Sequence<1, 2>{}, Sequence<3>{}));
++
++        return a_grid_desc_k0_m0_m1_k1;
++    }
++
++    __host__ __device__ static constexpr auto
++    MakeBGridDescriptor_K0_N0_N1_K1(const BGridDesc_K0_N_K1& b_grid_desc_k0_n_k1)
++    {
++        const auto K0 = b_grid_desc_k0_n_k1.GetLength(I0);
++        const auto N  = b_grid_desc_k0_n_k1.GetLength(I1);
++
++        const auto N1 = Number<NPerBlock>{};
++        const auto N0 = N / N1;
++
++        const auto b_grid_desc_k0_n0_n1_k1 =
++            transform_tensor_descriptor(b_grid_desc_k0_n_k1,
++                                        make_tuple(make_pass_through_transform(K0),
++                                                   make_unmerge_transform(make_tuple(N0, N1)),
++                                                   make_pass_through_transform(K1)),
++                                        make_tuple(Sequence<0>{}, Sequence<1>{}, Sequence<2>{}),
++                                        make_tuple(Sequence<0>{}, Sequence<1, 2>{}, Sequence<3>{}));
++
++        return b_grid_desc_k0_n0_n1_k1;
++    }
++
++    // E desc for destination in blockwise copy
++    template <typename CGridDesc_M_N_>
++    __host__ __device__ static constexpr auto
++    MakeCGridDescriptor_M0_M10_M11_N0_N10_N11(const CGridDesc_M_N_& c_grid_desc_m_n)
++    {
++        const auto M = c_grid_desc_m_n.GetLength(I0);
++        const auto N = c_grid_desc_m_n.GetLength(I1);
++
++        constexpr auto M1 = Number<MPerBlock>{};
++        constexpr auto N1 = Number<NPerBlock>{};
++
++        const auto M0 = M / M1;
++        const auto N0 = N / N1;
++
++        constexpr auto M11 =
++            Number<container_reduce(M11N11ThreadClusterM110Xs{}, math::multiplies{}, I1) *
++                   M1PerThreadM111>{};
++        constexpr auto N11 =
++            Number<container_reduce(M11N11ThreadClusterN110Xs{}, math::multiplies{}, I1) *
++                   N1PerThreadN111>{};
++
++        constexpr auto M10 = M1 / M11;
++        constexpr auto N10 = N1 / N11;
++
++        const auto c_grid_desc_m0_m10_m11_n0_n10_n11 = transform_tensor_descriptor(
++            c_grid_desc_m_n,
++            make_tuple(make_unmerge_transform(make_tuple(M0, M10, M11)),
++                       make_unmerge_transform(make_tuple(N0, N10, N11))),
++            make_tuple(Sequence<0>{}, Sequence<1>{}),
++            make_tuple(Sequence<0, 1, 2>{}, Sequence<3, 4, 5>{}));
++
++        return c_grid_desc_m0_m10_m11_n0_n10_n11;
++    }
++
++    // Ds desc for source in blockwise copy
++    template <typename DsGridDesc_M_N>
++    __host__ __device__ static constexpr auto
++    MakeDsGridDescriptor_M0_M10_M11_N0_N10_N11(const DsGridDesc_M_N& ds_grid_desc_m_n)
++    {
++        return generate_tuple(
++            [&](auto i) { return MakeCGridDescriptor_M0_M10_M11_N0_N10_N11(ds_grid_desc_m_n[i]); },
++            Number<NumDTensor>{});
++    }
++    // return block_id to C matrix tile idx (m0, n0) mapping
++    __host__ __device__ static constexpr auto
++    MakeDefaultBlock2CTileMap(const CGridDesc_M_N& c_grid_desc_m_n)
++    {
++        return BlockToCTileMap_M00_N00_M01_N01<MPerBlock, NPerBlock, CGridDesc_M_N>(
++            c_grid_desc_m_n);
++    }
++
++    using AGridDesc_K0_M0_M1_K1 = decltype(MakeAGridDescriptor_K0_M0_M1_K1(AGridDesc_K0_M_K1{}));
++    using BGridDesc_K0_N0_N1_K1 = decltype(MakeBGridDescriptor_K0_N0_N1_K1(BGridDesc_K0_N_K1{}));
++    using CGridDesc_M0_M10_M11_N0_N10_N11 =
++        decltype(MakeCGridDescriptor_M0_M10_M11_N0_N10_N11(CGridDesc_M_N{}));
++
++    using DsGridPointer = decltype(MakeDsGridPointer());
++
++    template <typename DsGridDesc_M0_M10_M11_N0_N10_N11,
++              bool HasMainKBlockLoop,
++              bool HasDoubleTailKBlockLoop,
++              typename Block2CTileMap>
++    __device__ static void
++    Run(const FloatAB* __restrict__ p_a_grid,
++        const FloatAB* __restrict__ p_b_grid,
++        DsGridPointer p_ds_grid,
++        FloatC* __restrict__ p_c_grid,
++        void* __restrict__ p_shared_block,
++        const AElementwiseOperation&,
++        const BElementwiseOperation&,
++        const CDEElementwiseOperation& cde_element_op,
++        const AGridDesc_K0_M0_M1_K1& a_grid_desc_k0_m0_m1_k1,
++        const BGridDesc_K0_N0_N1_K1& b_grid_desc_k0_n0_n1_k1,
++        const DsGridDesc_M0_M10_M11_N0_N10_N11& ds_grid_desc_m0_m10_m11_n0_n10_n11,
++        const CGridDesc_M0_M10_M11_N0_N10_N11& c_grid_desc_m0_m10_m11_n0_n10_n11,
++        const Block2CTileMap& block_2_ctile_map,
++        integral_constant<bool, HasMainKBlockLoop>,
++        integral_constant<bool, HasDoubleTailKBlockLoop>)
++    {
++        const auto a_global_buf = make_dynamic_buffer<AddressSpaceEnum::Global>(
++            p_a_grid, a_grid_desc_k0_m0_m1_k1.GetElementSpaceSize());
++        const auto b_global_buf = make_dynamic_buffer<AddressSpaceEnum::Global>(
++            p_b_grid, b_grid_desc_k0_n0_n1_k1.GetElementSpaceSize());
++        auto c_grid_buf = make_dynamic_buffer<AddressSpaceEnum::Global>(
++            p_c_grid, c_grid_desc_m0_m10_m11_n0_n10_n11.GetElementSpaceSize());
++
++        // divide block work by [M, N]
++        const auto c_m0_n0_block_cluster_idx =
++            block_2_ctile_map.CalculateBottomIndex(make_multi_index(get_block_1d_id()));
++
++        // HACK: this force index data into SGPR
++        const index_t im0 = __builtin_amdgcn_readfirstlane(c_m0_n0_block_cluster_idx[I0]);
++        const index_t in0 = __builtin_amdgcn_readfirstlane(c_m0_n0_block_cluster_idx[I1]);
++
++        if(!block_2_ctile_map.ValidCTileIndex(
++               make_tuple(im0, in0),
++               make_tuple(c_grid_desc_m0_m10_m11_n0_n10_n11.GetLength(I0),
++                          c_grid_desc_m0_m10_m11_n0_n10_n11.GetLength(I3))))
++        {
++            return;
++        }
++
++        // TODO: change this. I think it needs multi-dimensional alignment
++        constexpr auto max_lds_align = K1;
++
++        // TODO: check alignment
++        // A matrix in LDS memory, dst of blockwise copy
++        //   be careful of LDS alignment
++        constexpr auto a_block_desc_k0_m0_m1_k1 = make_naive_tensor_descriptor_aligned(
++            make_tuple(Number<K0PerBlock>{}, I1, Number<MPerBlock>{}, K1), max_lds_align);
++
++        // TODO: check alignment
++        // B matrix in LDS memory, dst of blockwise copy
++        //   be careful of LDS alignment
++        constexpr auto b_block_desc_k0_n0_n1_k1 = make_naive_tensor_descriptor_aligned(
++            make_tuple(Number<K0PerBlock>{}, I1, Number<NPerBlock>{}, K1), max_lds_align);
++
++        // TODO: check alignment
++        // A matrix in LDS memory, for blockwise GEMM
++        constexpr auto a_k0_m_k1_block_desc = make_naive_tensor_descriptor_aligned(
++            make_tuple(Number<K0PerBlock>{}, Number<MPerBlock>{}, K1), max_lds_align);
++
++        // TODO: check alignment
++        // B matrix in LDS memory, for blockwise GEMM
++        constexpr auto b_k0_n_k1_block_desc = make_naive_tensor_descriptor_aligned(
++            make_tuple(Number<K0PerBlock>{}, Number<NPerBlock>{}, K1), max_lds_align);
++
++        static_assert(a_block_desc_k0_m0_m1_k1.GetElementSpaceSize() ==
++                          a_k0_m_k1_block_desc.GetElementSpaceSize() &&
++                      b_block_desc_k0_n0_n1_k1.GetElementSpaceSize() ==
++                          b_k0_n_k1_block_desc.GetElementSpaceSize() &&
++                      "wrong!");
++
++        // A matrix blockwise copy
++        auto a_blockwise_copy = BlockwiseTensorSliceTransfer_v5r1<
++            BlockSize,
++            InMemoryDataOperationEnum::Set,
++            Sequence<K0PerBlock, 1, MPerBlock, K1.value>,
++            ABlockTransferThreadSliceLengths_K0_M0_M1_K1,
++            ABlockTransferThreadClusterLengths_K0_M0_M1_K1,
++            ABlockTransferThreadClusterArrangeOrder,
++            FloatAB,
++            FloatAB,
++            remove_reference_t<decltype(a_grid_desc_k0_m0_m1_k1)>,
++            decltype(a_block_desc_k0_m0_m1_k1),
++            ABlockTransferSrcAccessOrder,
++            Sequence<0, 1, 2, 3>,
++            ABlockTransferSrcVectorTensorLengths_K0_M0_M1_K1, // SrcVectorTensorLengths
++            ABlockTransferDstVectorTensorLengths_K0_M0_M1_K1, // DstVectorTensorLengths
++            ABlockTransferSrcVectorTensorContiguousDimOrder,  // SrcVectorTensorContiguousDimOrder
++            Sequence<0, 1, 2, 3>,                             // DstVectorTensorContiguousDimOrder
++            false,
++            true>(a_grid_desc_k0_m0_m1_k1,
++                  make_multi_index(0, im0, 0, 0),
++                  a_block_desc_k0_m0_m1_k1,
++                  make_multi_index(0, 0, 0, 0));
++
++        // B matrix blockwise copy
++        auto b_blockwise_copy = BlockwiseTensorSliceTransfer_v5r1<
++            BlockSize,
++            InMemoryDataOperationEnum::Set,
++            Sequence<K0PerBlock, 1, NPerBlock, K1.value>,
++            BBlockTransferThreadSliceLengths_K0_N0_N1_K1,
++            BBlockTransferThreadClusterLengths_K0_N0_N1_K1,
++            BBlockTransferThreadClusterArrangeOrder,
++            FloatAB,
++            FloatAB,
++            remove_reference_t<decltype(b_grid_desc_k0_n0_n1_k1)>,
++            decltype(b_block_desc_k0_n0_n1_k1),
++            BBlockTransferSrcAccessOrder,
++            Sequence<0, 1, 2, 3>,
++            BBlockTransferSrcVectorTensorLengths_K0_N0_N1_K1, // SrcVectorTensorLengths
++            BBlockTransferDstVectorTensorLengths_K0_N0_N1_K1, // DstVectorTensorLengths
++            BBlockTransferSrcVectorTensorContiguousDimOrder,  // SrcVectorTensorContiguousDimOrder
++            Sequence<0, 1, 2, 3>,                             // DstVectorTensorContiguousDimOrder
++            false,
++            true>(b_grid_desc_k0_n0_n1_k1,
++                  make_multi_index(0, in0, 0, 0),
++                  b_block_desc_k0_n0_n1_k1,
++                  make_multi_index(0, 0, 0, 0));
++
++        // GEMM definition
++        //   c_mtx += transpose(a_mtx) * b_mtx
++        //     a_mtx[K0PerBlock, MPerBlock] is in LDS
++        //     b_mtx[KPerBlocl, NPerBlock] is in LDS
++        //     c_mtx[MPerBlock, NPerBlock] is distributed among threads, and saved in
++        //       register
++        const auto blockwise_gemm =
++            BlockwiseGemmDl_A_BK0_BM_BK1_B_BK0_BN_BK1_C_BM0_BM1_BN0_BN1_pipeline_BM0_2_BN0_2<
++                BlockSize,
++                FloatAB,
++                FloatAB,
++                FloatAcc,
++                decltype(a_k0_m_k1_block_desc),
++                decltype(b_k0_n_k1_block_desc),
++                M1PerThreadM111,
++                N1PerThreadN111,
++                KPerThread,
++                M11N11ThreadClusterM110Xs,
++                M11N11ThreadClusterN110Xs,
++                M1PerThreadM111,
++                N1PerThreadN111>{};
++
++        constexpr auto c_m10_m11_n10_n11_thread_tensor_lengths =
++            decltype(blockwise_gemm)::GetCThreadTensorLengths_BM0_BM1_BN0_BN1();
++
++        constexpr auto c_thread_desc_m10_m11_n10_n11 = make_naive_tensor_descriptor_packed(
++            sequence_to_tuple_of_number(c_m10_m11_n10_n11_thread_tensor_lengths));
++
++        // LDS allocation for A and B: be careful of alignment
++        constexpr auto a_block_aligned_space_size = math::integer_least_multiple(
++            a_block_desc_k0_m0_m1_k1.GetElementSpaceSize(), max_lds_align);
++
++        constexpr auto b_block_aligned_space_size = math::integer_least_multiple(
++            b_block_desc_k0_n0_n1_k1.GetElementSpaceSize(), max_lds_align);
++
++        FloatAB* p_a_block_double = static_cast<FloatAB*>(p_shared_block);
++        FloatAB* p_b_block_double =
++            static_cast<FloatAB*>(p_shared_block) + 2 * a_block_aligned_space_size;
++
++        // register allocation for output
++        auto c_thread_buf = make_static_buffer<AddressSpaceEnum::Vgpr, FloatAcc>(
++            c_thread_desc_m10_m11_n10_n11.GetElementSpaceSize());
++
++        // Initialize C
++        c_thread_buf.Clear();
++
++        constexpr auto a_block_slice_copy_step = make_multi_index(K0PerBlock, 0, 0, 0);
++        constexpr auto b_block_slice_copy_step = make_multi_index(K0PerBlock, 0, 0, 0);
++
++        auto a_block_even_buf = make_dynamic_buffer<AddressSpaceEnum::Lds>(
++            p_a_block_double, a_block_desc_k0_m0_m1_k1.GetElementSpaceSize());
++        auto b_block_even_buf = make_dynamic_buffer<AddressSpaceEnum::Lds>(
++            p_b_block_double, b_block_desc_k0_n0_n1_k1.GetElementSpaceSize());
++
++        auto a_block_odd_buf = make_dynamic_buffer<AddressSpaceEnum::Lds>(
++            p_a_block_double + a_block_aligned_space_size,
++            a_block_desc_k0_m0_m1_k1.GetElementSpaceSize());
++        auto b_block_odd_buf = make_dynamic_buffer<AddressSpaceEnum::Lds>(
++            p_b_block_double + b_block_aligned_space_size,
++            b_block_desc_k0_n0_n1_k1.GetElementSpaceSize());
++
++        // LDS double buffer: preload data into LDS
++        {
++            a_blockwise_copy.RunRead(a_grid_desc_k0_m0_m1_k1, a_global_buf);
++            b_blockwise_copy.RunRead(b_grid_desc_k0_n0_n1_k1, b_global_buf);
++
++            a_blockwise_copy.RunWrite(a_block_desc_k0_m0_m1_k1, a_block_even_buf);
++            b_blockwise_copy.RunWrite(b_block_desc_k0_n0_n1_k1, b_block_even_buf);
++        }
++
++        if constexpr(HasMainKBlockLoop)
++        {
++            const auto K0 = a_grid_desc_k0_m0_m1_k1.GetLength(I0);
++
++            index_t k_block_data_begin = 0;
++
++            // LDS double buffer: main body
++            // use Do-While loop instead of For loop to simplify control flow
++            do
++            {
++                // even iteration
++                a_blockwise_copy.MoveSrcSliceWindow(a_grid_desc_k0_m0_m1_k1,
++                                                    a_block_slice_copy_step);
++                b_blockwise_copy.MoveSrcSliceWindow(b_grid_desc_k0_n0_n1_k1,
++                                                    b_block_slice_copy_step);
++
++                // LDS doubel buffer: load next data from device mem
++                a_blockwise_copy.RunRead(a_grid_desc_k0_m0_m1_k1, a_global_buf);
++                b_blockwise_copy.RunRead(b_grid_desc_k0_n0_n1_k1, b_global_buf);
++
++                block_sync_lds();
++
++                // LDS double buffer: GEMM on current data
++                blockwise_gemm.Run(c_thread_desc_m10_m11_n10_n11,
++                                   a_block_even_buf,
++                                   b_block_even_buf,
++                                   c_thread_buf);
++
++                // LDS double buffer: store next data to LDS
++                a_blockwise_copy.RunWrite(a_block_desc_k0_m0_m1_k1, a_block_odd_buf);
++                b_blockwise_copy.RunWrite(b_block_desc_k0_n0_n1_k1, b_block_odd_buf);
++
++                // odd iteration
++                a_blockwise_copy.MoveSrcSliceWindow(a_grid_desc_k0_m0_m1_k1,
++                                                    a_block_slice_copy_step);
++                b_blockwise_copy.MoveSrcSliceWindow(b_grid_desc_k0_n0_n1_k1,
++                                                    b_block_slice_copy_step);
++
++                // LDS doubel buffer: load next data from device mem
++                a_blockwise_copy.RunRead(a_grid_desc_k0_m0_m1_k1, a_global_buf);
++                b_blockwise_copy.RunRead(b_grid_desc_k0_n0_n1_k1, b_global_buf);
++
++                block_sync_lds();
++
++                // LDS double buffer: GEMM on current data
++                blockwise_gemm.Run(
++                    c_thread_desc_m10_m11_n10_n11, a_block_odd_buf, b_block_odd_buf, c_thread_buf);
++
++                // LDS double buffer: store next data to LDS
++                a_blockwise_copy.RunWrite(a_block_desc_k0_m0_m1_k1, a_block_even_buf);
++                b_blockwise_copy.RunWrite(b_block_desc_k0_n0_n1_k1, b_block_even_buf);
++
++                k_block_data_begin += 2 * K0PerBlock;
++            } while(k_block_data_begin < K0 - 2 * K0PerBlock);
++        }
++
++        // LDS double buffer: tail
++        if constexpr(HasDoubleTailKBlockLoop) // if has 2 iteration left
++        {
++            a_blockwise_copy.MoveSrcSliceWindow(a_grid_desc_k0_m0_m1_k1, a_block_slice_copy_step);
++            b_blockwise_copy.MoveSrcSliceWindow(b_grid_desc_k0_n0_n1_k1, b_block_slice_copy_step);
++
++            block_sync_lds();
++
++            // LDS double buffer: load last data from device mem
++            a_blockwise_copy.RunRead(a_grid_desc_k0_m0_m1_k1, a_global_buf);
++            b_blockwise_copy.RunRead(b_grid_desc_k0_n0_n1_k1, b_global_buf);
++
++            // LDS double buffer: GEMM on 2nd-last data
++            blockwise_gemm.Run(
++                c_thread_desc_m10_m11_n10_n11, a_block_even_buf, b_block_even_buf, c_thread_buf);
++
++            // LDS double buffer: store last data to LDS
++            a_blockwise_copy.RunWrite(a_block_desc_k0_m0_m1_k1, a_block_odd_buf);
++            b_blockwise_copy.RunWrite(b_block_desc_k0_n0_n1_k1, b_block_odd_buf);
++
++            block_sync_lds();
++
++            // LDS double buffer: GEMM on last data
++            blockwise_gemm.Run(
++                c_thread_desc_m10_m11_n10_n11, a_block_odd_buf, b_block_odd_buf, c_thread_buf);
++        }
++        else // if has 1 iteration left
++        {
++            __syncthreads();
++
++            // LDS double buffer: GEMM on last data
++            blockwise_gemm.Run(
++                c_thread_desc_m10_m11_n10_n11, a_block_even_buf, b_block_even_buf, c_thread_buf);
++        }
++
++        // output: register to global memory
++        {
++            constexpr auto c_thread_desc_m0_m10_m11_n0_n10_n11 =
++                make_naive_tensor_descriptor_packed(
++                    make_tuple(I1,
++                               Number<c_m10_m11_n10_n11_thread_tensor_lengths[I0]>{},
++                               Number<c_m10_m11_n10_n11_thread_tensor_lengths[I1]>{},
++                               I1,
++                               Number<c_m10_m11_n10_n11_thread_tensor_lengths[I2]>{},
++                               Number<c_m10_m11_n10_n11_thread_tensor_lengths[I3]>{}));
++
++            const auto c_m10_m11_n10_n11_thread_origin_idx_on_block =
++                blockwise_gemm.CalculateCThreadOriginOnBlock_BM0_BM1_BN0_BN1(
++                    get_thread_local_1d_id());
++
++            const auto ds_grid_buf = generate_tuple(
++                [&](auto i) {
++                    return make_dynamic_buffer<AddressSpaceEnum::Global>(
++                        p_ds_grid[i], ds_grid_desc_m0_m10_m11_n0_n10_n11[i].GetElementSpaceSize());
++                },
++                Number<NumDTensor>{});
++
++            auto ds_thread_buf = generate_tuple(
++                [&](auto i) {
++                    using DDataType = remove_cvref_t<tuple_element_t<i.value, DsDataType>>;
++
++                    return StaticBuffer<AddressSpaceEnum::Vgpr,
++                                        DDataType,
++                                        c_m10_m11_n10_n11_thread_tensor_lengths[I3],
++                                        true>{};
++                },
++                Number<NumDTensor>{});
++
++            auto ds_threadwise_copy = generate_tuple(
++                [&](auto i) {
++                    using DDataType = remove_cvref_t<tuple_element_t<i.value, DsDataType>>;
++
++                    return ThreadwiseTensorSliceTransfer_v2<
++                        DDataType,
++                        DDataType,
++                        decltype(ds_grid_desc_m0_m10_m11_n0_n10_n11[i]),
++                        decltype(c_thread_desc_m0_m10_m11_n0_n10_n11),
++                        Sequence<I1,
++                                 I1,
++                                 I1,
++                                 I1,
++                                 I1,
++                                 Number<c_m10_m11_n10_n11_thread_tensor_lengths[I3]>{}>,
++                        CThreadTransferSrcDstAccessOrder,
++                        CThreadTransferSrcDstVectorDim,
++                        CThreadTransferDstScalarPerVector,
++                        1,
++                        true>(ds_grid_desc_m0_m10_m11_n0_n10_n11[i],
++                               make_multi_index(im0,
++                                                c_m10_m11_n10_n11_thread_origin_idx_on_block[I0],
++                                                c_m10_m11_n10_n11_thread_origin_idx_on_block[I1],
++                                                in0,
++                                                c_m10_m11_n10_n11_thread_origin_idx_on_block[I2],
++                                                c_m10_m11_n10_n11_thread_origin_idx_on_block[I3]));
++                },
++                Number<NumDTensor>{});
++
++            static_for<0, c_m10_m11_n10_n11_thread_tensor_lengths[I0], 1>{}([&](auto m10) {
++                static_for<0, c_m10_m11_n10_n11_thread_tensor_lengths[I1], 1>{}([&](auto m11) {
++                    static_for<0, c_m10_m11_n10_n11_thread_tensor_lengths[I2], 1>{}([&](auto n10) {
++                        // load d matrix data
++                        static_for<0, NumDTensor, 1>{}([&](auto i) {
++                            ds_threadwise_copy(i).Run(ds_grid_desc_m0_m10_m11_n0_n10_n11[i],
++                                                      ds_grid_buf[i],
++                                                      c_thread_desc_m0_m10_m11_n0_n10_n11,
++                                                      make_tuple(I0, I0, I0, I0, I0, I0),
++                                                      ds_thread_buf(i));
++                        });
++                        // cal element op
++                        static_for<0, c_m10_m11_n10_n11_thread_tensor_lengths[I3], 1>{}(
++                            [&](auto i) {
++                                // get reference to src data
++                                const auto src_data_refs = generate_tie(
++                                    // return type should be lvalue
++                                    [&](auto iSrc) -> const auto& {
++                                        return ds_thread_buf[iSrc][i];
++                                    },
++                                    Number<NumDTensor>{});
++
++                                // get reference to dst data
++                                constexpr index_t c_offset =
++                                    c_thread_desc_m0_m10_m11_n0_n10_n11.CalculateOffset(
++                                        make_tuple(0, m10, m11, 0, n10, i));
++                                auto dst_data_refs = generate_tie(
++                                    // return type should be lvalue
++                                    [&](auto) -> auto& { return c_thread_buf(Number<c_offset>{}); },
++                                    Number<2>{});
++
++                                unpack2(cde_element_op, dst_data_refs, src_data_refs);
++                            });
++
++                        static_for<0, NumDTensor, 1>{}([&](auto i) {
++                            ds_threadwise_copy(i).MoveSrcSliceWindow(
++                                ds_grid_desc_m0_m10_m11_n0_n10_n11[i],
++                                make_multi_index(0, 0, 0, 0, 1, 0));
++                        });
++                    });
++                    static_for<0, NumDTensor, 1>{}([&](auto i) {
++                        ds_threadwise_copy(i).MoveSrcSliceWindow(
++                            ds_grid_desc_m0_m10_m11_n0_n10_n11[i],
++                            make_multi_index(
++                                0, 0, 1, 0, -c_m10_m11_n10_n11_thread_tensor_lengths[I2], 0));
++                    });
++                });
++                static_for<0, NumDTensor, 1>{}([&](auto i) {
++                    ds_threadwise_copy(i).MoveSrcSliceWindow(
++                        ds_grid_desc_m0_m10_m11_n0_n10_n11[i],
++                        make_multi_index(
++                            0, 1, -c_m10_m11_n10_n11_thread_tensor_lengths[I1], 0, 0, 0));
++                });
++            });
++
++            ThreadwiseTensorSliceTransfer_v1r3<
++                FloatAcc,
++                FloatC,
++                decltype(c_thread_desc_m0_m10_m11_n0_n10_n11),
++                decltype(c_grid_desc_m0_m10_m11_n0_n10_n11),
++                ck::tensor_operation::element_wise::PassThrough,
++                Sequence<1,
++                         c_m10_m11_n10_n11_thread_tensor_lengths[I0],
++                         c_m10_m11_n10_n11_thread_tensor_lengths[I1],
++                         1,
++                         c_m10_m11_n10_n11_thread_tensor_lengths[I2],
++                         c_m10_m11_n10_n11_thread_tensor_lengths[I3]>,
++                CThreadTransferSrcDstAccessOrder,
++                CThreadTransferSrcDstVectorDim,
++                CThreadTransferDstScalarPerVector,
++                CGlobalMemoryDataOperation,
++                1,
++                true>{c_grid_desc_m0_m10_m11_n0_n10_n11,
++                      make_multi_index(im0,
++                                       c_m10_m11_n10_n11_thread_origin_idx_on_block[I0],
++                                       c_m10_m11_n10_n11_thread_origin_idx_on_block[I1],
++                                       in0,
++                                       c_m10_m11_n10_n11_thread_origin_idx_on_block[I2],
++                                       c_m10_m11_n10_n11_thread_origin_idx_on_block[I3]),
++                      ck::tensor_operation::element_wise::PassThrough{}}
++                .Run(c_thread_desc_m0_m10_m11_n0_n10_n11,
++                     make_tuple(I0, I0, I0, I0, I0, I0),
++                     c_thread_buf,
++                     c_grid_desc_m0_m10_m11_n0_n10_n11,
++                     c_grid_buf);
++        }
++    }
++};
++
++} // namespace ck
+diff --git a/projects/hiptensor/library/src/include/dl/contraction_dl_adapter.hpp b/projects/hiptensor/library/src/include/dl/contraction_dl_adapter.hpp
+new file mode 100644
+index 00000000..47e368bf
+--- /dev/null
++++ b/projects/hiptensor/library/src/include/dl/contraction_dl_adapter.hpp
+@@ -0,0 +1,154 @@
++#pragma once
++#include <array>
++#include <limits>
++#include <stdexcept>
++#include <vector>
++#include "ck/ck.hpp"
++#include "ck/tensor_operation/gpu/element/element_wise_operation.hpp"
++#include "ck/tensor_operation/gpu/device/device_contraction_multiple_d.hpp"
++#include "ck/tensor_operation/gpu/device/impl/device_gemm_multiple_d_dl.hpp"
++
++namespace hiptensor::dl {
++namespace dev = ck::tensor_operation::device;
++namespace ew = ck::tensor_operation::element_wise;
++using Row = ck::tensor_layout::gemm::RowMajor;
++using Col = ck::tensor_layout::gemm::ColumnMajor;
++template<ck::index_t... X> using S = ck::Sequence<X...>;
++
++// CK example 46's 256-thread 128x128 DL tile, using scalar global transfers
++// for FP32. K1=2 and K0PerBlock=16 require K to be a multiple of 32.
++template<class Ds, class DsLayout, class Epilogue>
++using Gemm = dev::DeviceGemmMultipleD_Dl<
++    Row, Col, DsLayout, Row, float, float, float, Ds, float,
++    ew::PassThrough, ew::PassThrough, Epilogue,
++    dev::GemmSpecialization::MNPadding,
++    256, 128, 128, 16, 2, 4, 4, 1, S<8,2>, S<8,2>,
++    S<8,1,1,2>, S<2,1,128,1>, S<1,2,0,3>, S<1,2,0,3>,
++    S<1,1,1,1>, S<1,2,0,3>, S<1,1,1,2>,
++    S<8,1,1,2>, S<2,1,128,1>, S<1,2,0,3>, S<1,2,0,3>,
++    S<1,1,1,1>, S<1,2,0,3>, S<1,1,1,2>,
++    S<0,1,2,3,4,5>, 5, 1>;
++
++struct Fold { bool valid; ck::index_t length; ck::index_t stride; };
++// Flatten in logical dimension order, last dimension varying fastest.
++// Singleton dimensions may have arbitrary positive strides.
++template<class Lengths, class Strides>
++constexpr Fold fold(const Lengths& lengths, const Strides& strides, int begin, int end)
++{
++    long long product = 1;
++    long long base = 1;
++    bool found = false;
++    for(int i = end - 1; i >= begin; --i)
++    {
++        if(lengths[i] <= 0 || strides[i] <= 0) return {false, 0, 0};
++        if(lengths[i] == 1) continue;
++        if(!found) { base = strides[i]; found = true; }
++        const auto maxIndex = static_cast<long long>(std::numeric_limits<ck::index_t>::max());
++        if(product != 0 && base > maxIndex / product) return {false, 0, 0};
++        if(strides[i] != base * product) return {false, 0, 0};
++        if(product > maxIndex / lengths[i]) return {false, 0, 0};
++        product *= lengths[i];
++    }
++    return {true, static_cast<ck::index_t>(product), static_cast<ck::index_t>(base)};
++}
++
++struct Matrix { bool valid; ck::index_t rows, cols, ld; };
++// A and E use their logical group order. B's logical NK order is checked
++// as a row-major NxK view, then passed to GEMM as column-major KxN.
++template<int First, int Second, class Lengths, class Strides>
++constexpr Matrix row_matrix(const Lengths& lengths, const Strides& strides)
++{
++    const auto x = fold(lengths, strides, 0, First);
++    const auto y = fold(lengths, strides, First, First + Second);
++    if(!x.valid || !y.valid || (y.length > 1 && y.stride != 1)) return {false,0,0,0};
++    const auto ld = x.length == 1 ? y.length : x.stride;
++    if(ld < y.length) return {false,0,0,0};
++    const long long maxSpan = std::numeric_limits<ck::index_t>::max()/4 - 32768;
++    if(y.length > maxSpan
++       || (x.length > 1 && ld > (maxSpan - y.length) / (x.length - 1)))
++        return {false,0,0,0};
++    return {true,x.length,y.length,ld};
++}
++
++template<int MDim, int NDim, int KDim, bool Bilinear>
++struct Adapter final : dev::DeviceContractionMultipleD<
++    MDim, NDim, KDim, float, float,
++    std::conditional_t<Bilinear, ck::Tuple<float>, ck::Tuple<>>, float,
++    ew::PassThrough, ew::PassThrough,
++    std::conditional_t<Bilinear, ew::Bilinear, ew::Scale>, float>
++{
++    static_assert(MDim > 0 && NDim > 0 && KDim > 0);
++    using Ds = std::conditional_t<Bilinear, ck::Tuple<float>, ck::Tuple<>>;
++    using DsLayout = std::conditional_t<Bilinear, ck::Tuple<Row>, ck::Tuple<>>;
++    using Epilogue = std::conditional_t<Bilinear, ew::Bilinear, ew::Scale>;
++    using Backend = Gemm<Ds, DsLayout, Epilogue>;
++    static constexpr int DCount = Bilinear ? 1 : 0;
++    using V = std::vector<ck::index_t>;
++    using DV = std::array<V, DCount>;
++    struct Argument final : dev::BaseArgument
++    {
++        std::unique_ptr<dev::BaseArgument> gemm;
++        std::string rejection;
++    };
++    static bool shape(const V& l, const V& s, int rank)
++    { return l.size() == static_cast<size_t>(rank) && s.size() == l.size(); }
++    static bool same_group(const V& a, int ai, const V& b, int bi, int count)
++    {
++        for(int i=0; i<count; ++i) if(a[ai+i] != b[bi+i]) return false;
++        return true;
++    }
++    std::unique_ptr<dev::BaseArgument> MakeArgumentPointer(
++        const void* a, const void* b, std::array<const void*, DCount> ds, void* e,
++        const V& al, const V& as, const V& bl, const V& bs,
++        const DV& dl, const DV& dstr, const V& el, const V& es,
++        ew::PassThrough ao, ew::PassThrough bo, Epilogue ep) override
++    {
++        auto arg = std::make_unique<Argument>();
++        arg->rejection = "unsupported rank, lengths, strides, pointers, or K tile";
++        if(!shape(al,as,MDim+KDim) ||
++           !shape(bl,bs,NDim+KDim) || !shape(el,es,MDim+NDim)) return arg;
++        if(!same_group(al,0,el,0,MDim) || !same_group(bl,0,el,MDim,NDim) ||
++           !same_group(al,MDim,bl,NDim,KDim)) return arg;
++        const auto am = row_matrix<MDim,KDim>(al,as);
++        const auto bn = row_matrix<NDim,KDim>(bl,bs);
++        const auto em = row_matrix<MDim,NDim>(el,es);
++        if(!am.valid || !bn.valid || !em.valid || am.cols % 32 != 0) return arg;
++        std::array<ck::index_t,DCount> ld{};
++        if constexpr(Bilinear)
++        {
++            if(!shape(dl[0],dstr[0],MDim+NDim) || dl[0] != el) return arg;
++            const auto dm = row_matrix<MDim,NDim>(dl[0],dstr[0]);
++            if(!dm.valid) return arg;
++            ld[0] = dm.ld;
++        }
++        Backend backend;
++        arg->gemm = backend.MakeArgumentPointer(a,b,ds,e,am.rows,bn.rows,am.cols,
++                                               am.ld,bn.ld,ld,em.ld,ao,bo,ep);
++        arg->rejection.clear();
++        return arg;
++    }
++    bool IsSupportedArgument(const dev::BaseArgument* base) override
++    {
++        const auto* arg = dynamic_cast<const Argument*>(base);
++        if(!arg || !arg->gemm) return false;
++        Backend backend;
++        return backend.IsSupportedArgument(arg->gemm.get());
++    }
++    struct Invoker final : dev::BaseInvoker
++    {
++        float Run(const dev::BaseArgument* base, const StreamConfig& stream = StreamConfig{}) override
++        {
++            const auto* arg = dynamic_cast<const Argument*>(base);
++            if(!arg || !arg->gemm) throw std::invalid_argument("DL contraction argument rejected");
++            Backend backend;
++            if(!backend.IsSupportedArgument(arg->gemm.get()))
++                throw std::invalid_argument("DL GEMM rejected device or tile");
++            return backend.MakeInvokerPointer()->Run(arg->gemm.get(),stream);
++        }
++    };
++    std::unique_ptr<dev::BaseInvoker> MakeInvokerPointer() override
++    { return std::make_unique<Invoker>(); }
++    std::string GetTypeString() const override
++    { return Bilinear ? "ContractionDlF32_MK_NK_MN_Bilinear" : "ContractionDlF32_MK_NK_MN_Scale"; }
++};
++} // namespace hiptensor::dl
+diff --git a/projects/hiptensor/library/src/include/dl/factory.hpp b/projects/hiptensor/library/src/include/dl/factory.hpp
+new file mode 100644
+index 00000000..7eeae8be
+--- /dev/null
++++ b/projects/hiptensor/library/src/include/dl/factory.hpp
+@@ -0,0 +1,18 @@
++#pragma once
++#include "contraction_dl_adapter.hpp"
++namespace hiptensor::dl {
++template<int M, int N, int K, bool Bilinear>
++using ContractionBase = dev::DeviceContractionMultipleD<
++    M,N,K,float,float,
++    std::conditional_t<Bilinear,ck::Tuple<float>,ck::Tuple<>>,float,
++    ew::PassThrough,ew::PassThrough,
++    std::conditional_t<Bilinear,ew::Bilinear,ew::Scale>,float>;
++
++// Append inside the existing contraction factory so its upstream
++// specialization remains the sole owner of GetInstances().
++template<int M, int N, int K, bool Bilinear>
++void append_dl_instances(std::vector<std::unique_ptr<ContractionBase<M,N,K,Bilinear>>>& instances)
++{
++    instances.emplace_back(std::make_unique<Adapter<M,N,K,Bilinear>>());
++}
++} // namespace hiptensor::dl

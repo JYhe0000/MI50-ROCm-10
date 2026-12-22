@@ -1,0 +1,25 @@
+diff --git a/aten/src/ATen/cuda/detail/CUDAHooks.cpp b/aten/src/ATen/cuda/detail/CUDAHooks.cpp
+index 5f81407b..4cf036a0 100644
+--- a/aten/src/ATen/cuda/detail/CUDAHooks.cpp
++++ b/aten/src/ATen/cuda/detail/CUDAHooks.cpp
+@@ -549,6 +549,10 @@ bool CUDAHooks::isGPUArch(const std::vector<std::string>& archs, DeviceIndex dev
+ 
+ const std::vector<std::string>& CUDAHooks::getHipblasltPreferredArchs() const {
+   static const std::vector<std::string> archs = {
++    // MI50/gfx906: the gfx906 NN TensileLite catalog is preferred for fp16
++    // GEMMs inside the shape window gated in CUDABlas.cpp; other shapes still
++    // fall back to rocBLAS there.
++    "gfx906",
+     "gfx90a", "gfx942",
+ #if ROCM_VERSION >= 60400
+     "gfx1200", "gfx1201",
+@@ -562,6 +566,9 @@ const std::vector<std::string>& CUDAHooks::getHipblasltPreferredArchs() const {
+ 
+ const std::vector<std::string>& CUDAHooks::getHipblasltSupportedArchs() const {
+   static const std::vector<std::string> archs = {
++    // MI50/gfx906 forward-port: validated against the gfx906 TensileLite
++    // logic catalog; keep it opt-in (not in PreferredArchs).
++    "gfx906",
+     "gfx90a", "gfx942",
+ #if ROCM_VERSION >= 60300
+     "gfx1100", "gfx1101", "gfx1103", "gfx1200", "gfx1201", "gfx908",

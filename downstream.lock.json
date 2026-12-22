@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "target": "gfx906",
+  "rocm_project_version": "10.0.0+mi50.5",
+  "platform": "linux-x86_64",
+  "components": {
+    "pytorch": {
+      "repository": "https://github.com/pytorch/pytorch.git",
+      "ref": "v2.13.0",
+      "commit": "cf30153c4c131c8164ee7798e5022d810682e2cb",
+      "build_arch": "gfx906",
+      "attention_policy": "math-only",
+      "hipblaslt_policy": "gfx906 NN TensileLite catalog; fp16 non-batched GEMM shape-gated, other shapes fall back to rocBLAS",
+      "downstream_patches": [
+        {
+          "file": "patches/downstream/pytorch/0001-mi50-accurate-rocm-precision-policy.patch",
+          "sha256": "f011c4034d8d2527e35e78077acfd40cf8ad9a9e7d1cc27e8b5909517c6485c6"
+        },
+        {
+          "file": "patches/downstream/pytorch/0002-mi50-safe-tf32-capability-query.patch",
+          "sha256": "f245c40094deb6bbbe9c50ad84cddd46f31852e202dd92574ce9ff99e359310c"
+        },
+        {
+          "file": "patches/downstream/pytorch/0003-mi50-allow-hipblaslt-on-gfx906.patch",
+          "sha256": "82eba26fbe97b41cec6d4db34cf44bab07e7f3fd965ecd1c0570396f7eec8ecb"
+        },
+        {
+          "file": "patches/downstream/pytorch/0004-mi50-hipblaslt-f16-shape-gate.patch",
+          "sha256": "48380c89534ffe3e597f9f0611bbed57a6ede108d05329e57f61cdf792151d7f"
+        }
+      ]
+    },
+    "llama.cpp": {
+      "repository": "https://github.com/ggml-org/llama.cpp.git",
+      "ref": "master",
+      "commit": "c589f0ed10c643678c4707dd160c21ac7633ebc0",
+      "backend": "HIP",
+      "build_arch": "gfx906"
+    },
+    "hipblaslt_host": {
+      "repository": "https://github.com/ROCm/rocm-libraries.git",
+      "ref": "release/therock-10.0",
+      "commit": "8d1ae90eff7d022f26019ec55b2ec6a7674b3112",
+      "source_subdirectory": "projects/hipblaslt",
+      "build_policy": {
+        "HIPBLASLT_ENABLE_DEVICE": "OFF",
+        "HIPBLASLT_ENABLE_EXTOPS": "OFF",
+        "HIPBLASLT_ENABLE_MATRIX_TRANSFORM": "OFF",
+        "HIPBLASLT_ENABLE_CLIENT": "OFF",
+        "HIPBLASLT_ENABLE_HOST": "ON",
+        "GPU_TARGETS": "gfx906"
+      }
+    },
+    "hipblaslt_gfx906_experimental": {
+      "repository": "https://github.com/ROCm/rocm-libraries.git",
+      "ref": "release/therock-10.0",
+      "commit": "8d1ae90eff7d022f26019ec55b2ec6a7674b3112",
+      "source_subdirectory": "projects/hipblaslt",
+      "build_policy": {
+        "HIPBLASLT_ENABLE_DEVICE": "ON",
+        "HIPBLASLT_ENABLE_EXTOPS": "OFF",
+        "HIPBLASLT_ENABLE_MATRIX_TRANSFORM": "OFF",
+        "HIPBLASLT_ENABLE_CLIENT": "OFF",
+        "HIPBLASLT_ENABLE_HOST": "ON",
+        "GPU_TARGETS": "gfx906"
+      },
+      "result": "rejected-empty-gfx906-kernel-catalog"
+    }
+  },
+  "runtime_claim": "host-build evidence only; MI50 GPU execution remains pending-hardware",
+  "forbidden": [
+    "HSA_OVERRIDE_GFX_VERSION"
+  ]
+}

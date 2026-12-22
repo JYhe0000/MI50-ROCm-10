@@ -1,0 +1,377 @@
+diff --git a/projects/rocblas/clients/gtest/CMakeLists.txt b/projects/rocblas/clients/gtest/CMakeLists.txt
+index 369deda1..5fb336ba 100644
+--- a/projects/rocblas/clients/gtest/CMakeLists.txt
++++ b/projects/rocblas/clients/gtest/CMakeLists.txt
+@@ -38,6 +38,7 @@ endif()
+ 
+ set(rocblas_no_tensile_test_source
+     # general
++    norm_gtest.cpp
+     rocblas_gtest_main.cpp
+     rocblas_test.cpp
+     asan_helpers_gtest.cpp
+diff --git a/projects/rocblas/clients/include/lapack_utilities.hpp b/projects/rocblas/clients/include/lapack_utilities.hpp
+index 9fcfaad8..624b342e 100644
+--- a/projects/rocblas/clients/include/lapack_utilities.hpp
++++ b/projects/rocblas/clients/include/lapack_utilities.hpp
+@@ -76,64 +76,107 @@
+ // These helpers are implemented as ILP64 API so single instantiation can be used for reference for both API
+ 
+ /* LAPACK library functionality */
++#include <cmath>
++#include <limits>
++
++// LAPACK xLASSQ state satisfies scale^2 * sumsq = sum(x_i^2).
+ template <typename T>
+ void ref_lapack_xcombssq(T* ssq, T* colssq)
+ {
++    if(std::isnan(ssq[0]) || std::isnan(ssq[1]) || std::isnan(colssq[0])
++       || std::isnan(colssq[1]))
++    {
++        ssq[0] = std::numeric_limits<T>::quiet_NaN();
++        ssq[1] = std::numeric_limits<T>::quiet_NaN();
++        return;
++    }
++    if(std::isinf(ssq[0]) || std::isinf(colssq[0]))
++    {
++        ssq[0] = std::numeric_limits<T>::infinity();
++        ssq[1] = T(1);
++        return;
++    }
++    if(ssq[0] == T(0))
++    {
++        ssq[0] = colssq[0];
++        ssq[1] = colssq[1];
++        return;
++    }
++    if(colssq[0] == T(0))
++        return;
++
+     if(ssq[0] >= colssq[0])
+     {
+-        if(ssq[0] != 0)
+-        {
+-            ssq[1] = ssq[1] + std::sqrt(colssq[0] / ssq[0]) * colssq[1];
+-        }
+-        else
+-        {
+-            ssq[1] = ssq[1] + colssq[1];
+-        }
++        const T ratio = colssq[0] / ssq[0];
++        ssq[1] += ratio * ratio * colssq[1];
+     }
+     else
+     {
+-        ssq[1] = colssq[1] + std::sqrt(ssq[0] / colssq[0]) * ssq[1];
++        const T ratio = ssq[0] / colssq[0];
++        ssq[1] = colssq[1] + ratio * ratio * ssq[1];
+         ssq[0] = colssq[0];
+     }
+-    return;
+ }
+ 
+-/*! \brief  ref_lapack_xlassq computes the scale and sumsq*/
+ template <typename T>
+ void ref_lapack_xlassq(int64_t n, T* X, int64_t incx, double& scale, double& sumsq)
+ {
+-    if(n > 0)
++    for(int64_t i = 0; i < n; ++i)
+     {
+-        double abs_X = 0.0;
+-        for(int64_t i = 0; i < n; i++)
++        const double abs_X = rocblas_abs(rocblas_is_complex<T> ? std::real(X[i * incx])
++                                                                : X[i * incx]);
++        if(std::isnan(abs_X))
++        {
++            scale = std::numeric_limits<double>::quiet_NaN();
++            sumsq = std::numeric_limits<double>::quiet_NaN();
++            return;
++        }
++        if(std::isinf(abs_X))
++        {
++            scale = std::numeric_limits<double>::infinity();
++            sumsq = 1.0;
++        }
++        else if(abs_X > 0.0)
+         {
+-            abs_X = rocblas_abs(rocblas_is_complex<T> ? std::real(X[i * incx]) : X[i * incx]);
+-            if(abs_X > 0 || rocblas_isnan(abs_X))
++            if(scale < abs_X)
++            {
++                const double ratio = scale / abs_X;
++                sumsq = 1.0 + sumsq * ratio * ratio;
++                scale = abs_X;
++            }
++            else
++            {
++                const double ratio = abs_X / scale;
++                sumsq += ratio * ratio;
++            }
++        }
++
++        if constexpr(rocblas_is_complex<T>)
++        {
++            const double abs_imag = rocblas_abs(std::imag(X[i * incx]));
++            if(std::isnan(abs_imag))
++            {
++                scale = std::numeric_limits<double>::quiet_NaN();
++                sumsq = std::numeric_limits<double>::quiet_NaN();
++                return;
++            }
++            if(std::isinf(abs_imag))
+             {
+-                if(scale < abs_X)
++                scale = std::numeric_limits<double>::infinity();
++                sumsq = 1.0;
++            }
++            else if(abs_imag > 0.0)
++            {
++                if(scale < abs_imag)
+                 {
+-                    sumsq = 1 + sumsq * std::sqrt(scale / abs_X);
+-                    scale = abs_X;
++                    const double ratio = scale / abs_imag;
++                    sumsq = 1.0 + sumsq * ratio * ratio;
++                    scale = abs_imag;
+                 }
+                 else
+                 {
+-                    sumsq = sumsq + std::sqrt(abs_X / scale);
+-                }
+-            }
+-            if(rocblas_is_complex<T>)
+-            {
+-                abs_X = rocblas_abs(std::imag(X[i * incx]));
+-                if(abs_X > 0 || rocblas_isnan(abs_X))
+-                {
+-                    if(scale < abs_X || rocblas_isnan(abs_X))
+-                    {
+-                        sumsq = 1 + sumsq * std::sqrt(scale / abs_X);
+-                        scale = abs_X;
+-                    }
+-                    else
+-                    {
+-                        sumsq = sumsq + std::sqrt(abs_X / scale);
+-                    }
++                    const double ratio = abs_imag / scale;
++                    sumsq += ratio * ratio;
+                 }
+             }
+         }
+diff --git a/projects/rocblas/clients/include/norm.hpp b/projects/rocblas/clients/include/norm.hpp
+index 12bc331e..2a742b7f 100644
+--- a/projects/rocblas/clients/include/norm.hpp
++++ b/projects/rocblas/clients/include/norm.hpp
+@@ -51,6 +51,17 @@ void m_axpy_64(int64_t N, T* alpha, T* x, int64_t incx, T* y, int64_t incy)
+     }
+ }
+ 
++inline double ref_lapack_norm_error(double diff_norm, double reference_norm)
++{
++    if(std::isnan(diff_norm) || std::isnan(reference_norm))
++        return std::numeric_limits<double>::quiet_NaN();
++    if(std::isinf(diff_norm) || std::isinf(reference_norm))
++        return std::numeric_limits<double>::infinity();
++    if(reference_norm == 0.0)
++        return diff_norm == 0.0 ? 0.0 : std::numeric_limits<double>::infinity();
++    return diff_norm / reference_norm;
++}
++
+ /* ============== Norm Check for General Matrix ============= */
+ /*! \brief compare the norm error of two matrices hCPU & hGPU */
+ 
+@@ -86,7 +97,8 @@ double norm_check_general(char norm_type, int64_t M, int64_t N, int64_t lda, T*
+     double cpu_norm = ref_lapack_xlange(norm_type, M, N, hCPU_double.data(), M, work.data());
+     m_axpy_64(size, &alpha, hCPU_double.data(), incx, hGPU_double.data(), incx);
+     double error
+-        = ref_lapack_xlange(norm_type, M, N, hGPU_double.data(), M, work.data()) / cpu_norm;
++        = ref_lapack_norm_error(ref_lapack_xlange(norm_type, M, N, hGPU_double.data(), M, work.data()),
++                                  cpu_norm);
+     return error;
+ }
+ 
+@@ -106,7 +118,8 @@ double norm_check_general(char norm_type, int64_t M, int64_t N, int64_t lda, T*
+ 
+     double cpu_norm = ref_lapack_xlange(norm_type, M, N, hCPU, lda, work.data());
+     m_axpy_64(size, &alpha, hCPU, incx, hGPU, incx);
+-    double error = ref_lapack_xlange(norm_type, M, N, hGPU, lda, work.data()) / cpu_norm;
++    double error = ref_lapack_norm_error(ref_lapack_xlange(norm_type, M, N, hGPU, lda, work.data()),
++                                         cpu_norm);
+ 
+     return error;
+ }
+@@ -311,8 +324,8 @@ double norm_check_symmetric(char norm_type, char uplo, int64_t N, int64_t lda, T
+     double cpu_norm
+         = ref_lapack_xlansy<HERM>(norm_type, uplo, N, hCPU_double.data(), lda, work.data());
+     m_axpy_64(size, &alpha, hCPU_double.data(), incx, hGPU_double.data(), incx);
+-    double error = ref_lapack_xlansy<HERM>(norm_type, uplo, N, hGPU_double.data(), lda, work.data())
+-                   / cpu_norm;
++    double error = ref_lapack_norm_error(
++        ref_lapack_xlansy<HERM>(norm_type, uplo, N, hGPU_double.data(), lda, work.data()), cpu_norm);
+ 
+     return error;
+ }
+@@ -328,7 +341,8 @@ double norm_check_symmetric(char norm_type, char uplo, int64_t N, int64_t lda, T
+ 
+     double cpu_norm = ref_lapack_xlansy<HERM>(norm_type, uplo, N, hCPU, lda, work.data());
+     m_axpy_64(size, &alpha, hCPU, incx, hGPU, incx);
+-    double error = ref_lapack_xlansy<HERM>(norm_type, uplo, N, hGPU, lda, work.data()) / cpu_norm;
++    double error = ref_lapack_norm_error(
++        ref_lapack_xlansy<HERM>(norm_type, uplo, N, hGPU, lda, work.data()), cpu_norm);
+ 
+     return error;
+ }
+diff --git a/projects/rocblas/clients/gtest/norm_gtest.cpp b/projects/rocblas/clients/gtest/norm_gtest.cpp
+new file mode 100644
+index 00000000..869d917b
+--- /dev/null
++++ b/projects/rocblas/clients/gtest/norm_gtest.cpp
+@@ -0,0 +1,148 @@
++#include "blas3/testing_gemm.hpp"
++#include "norm.hpp"
++#include <gtest/gtest.h>
++#include <limits>
++
++TEST(rocblas_norm, lassqMatchesEuclideanNorm)
++{
++    double values[] = {3.0, 4.0};
++    double scale = 0.0;
++    double sumsq = 1.0;
++
++    ref_lapack_xlassq(2, values, 1, scale, sumsq);
++
++    EXPECT_DOUBLE_EQ(scale * std::sqrt(sumsq), 5.0);
++}
++
++TEST(rocblas_norm, combinesLassqBlocks)
++{
++    double first[] = {3.0, 4.0};
++    double second[] = {12.0};
++    double total[2] = {0.0, 1.0};
++    double first_block[2] = {0.0, 1.0};
++    double second_block[2] = {0.0, 1.0};
++
++    ref_lapack_xlassq(2, first, 1, first_block[0], first_block[1]);
++    ref_lapack_xlassq(1, second, 1, second_block[0], second_block[1]);
++    ref_lapack_xcombssq(total, first_block);
++    ref_lapack_xcombssq(total, second_block);
++
++    EXPECT_DOUBLE_EQ(total[0] * std::sqrt(total[1]), 13.0);
++}
++
++TEST(rocblas_norm, lassqHandlesZeroInfinityAndNan)
++{
++    double zero = 0.0;
++    double scale = 0.0;
++    double sumsq = 1.0;
++    ref_lapack_xlassq(1, &zero, 1, scale, sumsq);
++    EXPECT_DOUBLE_EQ(scale * std::sqrt(sumsq), 0.0);
++
++    double values[] = {std::numeric_limits<double>::infinity(), 1.0,
++                       std::numeric_limits<double>::quiet_NaN()};
++    scale = 0.0;
++    sumsq = 1.0;
++    ref_lapack_xlassq(2, values, 1, scale, sumsq);
++    EXPECT_TRUE(std::isinf(scale * std::sqrt(sumsq)));
++    ref_lapack_xlassq(1, values + 2, 1, scale, sumsq);
++    EXPECT_TRUE(std::isnan(scale * std::sqrt(sumsq)));
++}
++
++TEST(rocblas_norm, lassqNanDominatesInfinityRegardlessOfOrder)
++{
++    const double infinity = std::numeric_limits<double>::infinity();
++    const double nan = std::numeric_limits<double>::quiet_NaN();
++
++    double inf_then_nan[] = {infinity, nan};
++    double nan_then_inf[] = {nan, infinity};
++
++    double scale = 0.0;
++    double sumsq = 1.0;
++    ref_lapack_xlassq(2, inf_then_nan, 1, scale, sumsq);
++    EXPECT_TRUE(std::isnan(scale));
++    EXPECT_TRUE(std::isnan(sumsq));
++
++    scale = 0.0;
++    sumsq = 1.0;
++    ref_lapack_xlassq(2, nan_then_inf, 1, scale, sumsq);
++    EXPECT_TRUE(std::isnan(scale));
++    EXPECT_TRUE(std::isnan(sumsq));
++}
++
++TEST(rocblas_norm, complexLassqNanDominatesInfinityInImaginaryPart)
++{
++    using complex = rocblas_double_complex;
++    complex values[] = {{std::numeric_limits<double>::infinity(), 0.0},
++                        {0.0, std::numeric_limits<double>::quiet_NaN()}};
++    double scale = 0.0;
++    double sumsq = 1.0;
++
++    ref_lapack_xlassq(2, values, 1, scale, sumsq);
++
++    EXPECT_TRUE(std::isnan(scale));
++    EXPECT_TRUE(std::isnan(sumsq));
++}
++
++TEST(rocblas_norm, lassqNanDominatesInfinityAcrossCalls)
++{
++    double infinity = std::numeric_limits<double>::infinity();
++    double nan = std::numeric_limits<double>::quiet_NaN();
++    double scale = 0.0;
++    double sumsq = 1.0;
++
++    ref_lapack_xlassq(1, &infinity, 1, scale, sumsq);
++    ref_lapack_xlassq(1, &nan, 1, scale, sumsq);
++
++    EXPECT_TRUE(std::isnan(scale));
++    EXPECT_TRUE(std::isnan(sumsq));
++}
++
++TEST(rocblas_norm, zeroReferenceHasDefinedAbsoluteError)
++{
++    double cpu[] = {0.0, 0.0};
++    double gpu_zero[] = {0.0, 0.0};
++    double gpu_error[] = {0.0, 1.0};
++
++    EXPECT_DOUBLE_EQ(norm_check_general('F', 1, 2, 1, cpu, gpu_zero), 0.0);
++    EXPECT_TRUE(std::isinf(norm_check_general('F', 1, 2, 1, cpu, gpu_error)));
++}
++
++TEST(rocblas_norm, nonzeroReferenceKeepsRelativeError)
++{
++    double cpu[] = {3.0, 4.0};
++    double gpu[] = {3.0, 5.0};
++
++    EXPECT_DOUBLE_EQ(norm_check_general('F', 1, 2, 1, cpu, gpu), 0.2);
++}
++
++TEST(rocblas_norm, scaledNormHandlesExtremeMagnitudes)
++{
++    double values[] = {1.0e200, 1.0e-200};
++    double scale = 0.0;
++    double sumsq = 1.0;
++
++    ref_lapack_xlassq(2, values, 1, scale, sumsq);
++
++    EXPECT_DOUBLE_EQ(scale * std::sqrt(sumsq), 1.0e200);
++}
++
++TEST(rocblas_norm, gfx906RandIntGemm1024MatchesCpuReference)
++{
++    Arguments arg{};
++    arg.init();
++    std::snprintf(arg.function, sizeof(arg.function), "%s", "gemm");
++    arg.M = 1024;
++    arg.N = 1024;
++    arg.K = 1024;
++    arg.lda = 1024;
++    arg.ldb = 1024;
++    arg.ldc = 1024;
++    arg.alpha = 1.0;
++    arg.beta = 0.0;
++    arg.transA = 'N';
++    arg.transB = 'N';
++    arg.initialization = rocblas_initialization::rand_int;
++    arg.unit_check = 1;
++    arg.norm_check = 1;
++    testing_gemm<double>(arg);
++}

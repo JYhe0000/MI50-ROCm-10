@@ -1,0 +1,13 @@
+diff --git a/torch/cuda/__init__.py b/torch/cuda/__init__.py
+index d4e2dfd..a698f6c 100644
+--- a/torch/cuda/__init__.py
++++ b/torch/cuda/__init__.py
+@@ -276,6 +276,8 @@ def _check_bf16_tensor_supported(device: Device):
+ def is_tf32_supported() -> bool:
+     r"""Return a bool indicating if the current CUDA/ROCm device supports dtype tf32."""
+     if torch.version.hip:
++        if not is_available():
++            return False
+         prop_name = torch.cuda.get_device_properties().gcnArchName
+         archs = ("gfx94", "gfx95")
+         for arch in archs:

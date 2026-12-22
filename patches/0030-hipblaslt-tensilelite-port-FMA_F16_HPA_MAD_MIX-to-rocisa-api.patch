@@ -1,0 +1,131 @@
+diff --git a/projects/hipblaslt/tensilelite/Tensile/Components/MAC_F16_HPA.py b/projects/hipblaslt/tensilelite/Tensile/Components/MAC_F16_HPA.py
+index f8189607..7770f1d0 100644
+--- a/projects/hipblaslt/tensilelite/Tensile/Components/MAC_F16_HPA.py
++++ b/projects/hipblaslt/tensilelite/Tensile/Components/MAC_F16_HPA.py
+@@ -23,7 +23,8 @@
+ ################################################################################
+ 
+ from rocisa.code import Module
+-from rocisa.container import vgpr
++from rocisa.container import vgpr, VOP3PModifiers
++from rocisa.instruction import VFmaMixF32, VMadMixF32
+ from rocisa.enum import DataTypeEnum
+ from rocisa.instruction import SSetPrior, VDot2F32F16, VDot2CF32F16
+ 
+@@ -96,67 +97,65 @@ class FMA_F16_HPA_MAD_MIX(MAC):
+               "UseDotInstruction": False,
+              }
+ 
+-    def __call__(self, writer, m, innerUnroll):
++    def __call__(self, writer, tPA, tPB, m, innerUnroll):
+         kernel = writer.states.kernel
+ 
+         module = Module("FMA_F16_HPA_MAD_MIX")
+         module.addComment(self.commentHeader())
+         priority = Component.Priority.find(writer)
+ 
+-        vars = {}
+-
+         if writer.states.asmCaps["v_fma_mix_f32"]:
+-            instruction = "v_fma_mix_f32"
++            instruction = VFmaMixF32
+         else:
+-            instruction = "v_mad_mix_f32"
+-
+-        vars["m"] = m
+-        vars["kernel"] = kernel
+-
+-        vars["ThreadTile0"] = kernel["ThreadTile0"]
+-        vars["ThreadTile1"] = kernel["ThreadTile1"]
++            instruction = VMadMixF32
+ 
+-        vars["Half_ThreadTile0"] = kernel["ThreadTile0"] // 2
+-        vars["Half_ThreadTile1"] = kernel["ThreadTile1"] // 2
++        ThreadTile0 = kernel["ThreadTile0"]
++        ThreadTile1 = kernel["ThreadTile1"]
++        Half_ThreadTile0 = ThreadTile0 // 2
+ 
+-        for block1 in range(0, kernel["ThreadTile1"]//2):
+-            for block0 in range(0, kernel["ThreadTile0"]//2):
++        for block1 in range(0, ThreadTile1 // 2):
++            for block0 in range(0, ThreadTile0 // 2):
+                 for iui in range(0, innerUnroll):
+-                    vars["block0"] = block0
+-                    vars["block1"] = block1
+-                    vars["blockA"] = block0 if writer.tPA["tileIdx"] == 0 else block1
+-                    vars["blockB"] = block1 if writer.tPB["tileIdx"] != 0 else block0
+-                    vars["iui"] = iui
+-
+-                    vars["aBase"] = "vgprValuA_X{m}_I{iui}".format_map(vars)
+-                    vars["bBase"] = "vgprValuB_X{m}_I{iui}".format_map(vars)
+-
+-                    vars["cIdxExpr"] = "{block0}*2 + {block1}*{ThreadTile0}*2 + 0*2 + 0".format_map(vars)
+-                    cidx = eval(vars["cIdxExpr"])
+-                    cStr = "v[vgprValuC + {cIdxExpr}]".format_map(vars) # *2 b/c of fp32
+-                    aStr = "v[{aBase}+{blockA}]".format_map(vars)
+-                    bStr = "v[{bBase}+{blockB}]".format_map(vars)
+-                    module.addInst(instruction, cStr, aStr, bStr, cStr, "op_sel:[0,0,0]", "op_sel_hi:[1,1,0]", "ValuC[%u] iui=%u" % (cidx, vars["iui"]))
+-
+-                    module.add(priority(writer, 1, "Raise priority while processing macs"))
+-
+-                    vars["cIdxExpr"] = "{block0}*2 + {block1}*{ThreadTile0}*2 + 0*2 + 1".format_map(vars)
+-                    cidx  = eval(vars["cIdxExpr"])
+-                    cStr  = "v[vgprValuC + {cIdxExpr}]".format_map(vars) # *2 b/c of fp32
+-                    opSel = "op_sel:[1,0,0]" if writer.tPA["tileIdx"] == 0 else "op_sel:[0,1,0]"
+-                    module.addInst(instruction, cStr, aStr, bStr, cStr, opSel, "op_sel_hi:[1,1,0]", "ValuC[%u]" % cidx)
+-
+-                    vars["cIdxExpr"] = "{block0}*2 + {block1}*{ThreadTile0}*2 + {Half_ThreadTile0}*2 + 0".format_map(vars)
+-                    cidx  = eval(vars["cIdxExpr"])
+-                    cStr  = "v[vgprValuC+{cIdxExpr}]".format_map(vars)
+-                    opSel = "op_sel:[0,1,0]" if writer.tPA["tileIdx"] == 0 else "op_sel:[1,0,0]"
+-                    module.addInst(instruction, cStr, aStr, bStr, cStr, opSel, "op_sel_hi:[1,1,0]", "ValuC[%u]" % cidx)
+-
+-                    vars["cIdxExpr"] = "{block0}*2+{block1}*{ThreadTile0}*2+{Half_ThreadTile0}*2+1".format_map(vars)
+-                    cidx = eval(vars["cIdxExpr"])
+-                    cStr = "v[vgprValuC+{cIdxExpr}]".format_map(vars)
+-                    module.addInst(instruction, cStr, aStr, bStr, cStr, "op_sel:[1,1,0]", "op_sel_hi:[1,1,0]", "ValuC[%u]" % cidx)
+-
+-        module.add(priority(writer, 0, "Reset priority after macs"))
++                    tileIdx = tPA["tileIdx"]
++                    blockA = block0 if tileIdx == 0 else block1
++                    blockB = block1 if tPB["tileIdx"] != 0 else block0
++
++                    aStr = vgpr("ValuA_X%d_I%d+%d" % (m, iui, blockA))
++                    bStr = vgpr("ValuB_X%d_I%d+%d" % (m, iui, blockB))
++
++                    base = block0 * 2 + block1 * ThreadTile0 * 2
++
++                    cidx = base
++                    module.add(instruction(dst=vgpr("ValuC+%d" % cidx), src0=aStr, src1=bStr,
++                                           src2=vgpr("ValuC+%d" % cidx),
++                                           vop3=VOP3PModifiers(op_sel=[0, 0, 0], op_sel_hi=[1, 1, 0]),
++                                           comment="ValuC[%u] iui=%u" % (cidx, iui)))
++                    prio = priority(writer, 1, "Raise priority while processing macs")
++                    if prio != "":
++                        module.add(prio)
++
++                    cidx = base + 1
++                    opSel = [1, 0, 0] if tileIdx == 0 else [0, 1, 0]
++                    module.add(instruction(dst=vgpr("ValuC+%d" % cidx), src0=aStr, src1=bStr,
++                                           src2=vgpr("ValuC+%d" % cidx),
++                                           vop3=VOP3PModifiers(op_sel=opSel, op_sel_hi=[1, 1, 0]),
++                                           comment="ValuC[%u]" % cidx))
++
++                    cidx = base + Half_ThreadTile0 * 2
++                    opSel = [0, 1, 0] if tileIdx == 0 else [1, 0, 0]
++                    module.add(instruction(dst=vgpr("ValuC+%d" % cidx), src0=aStr, src1=bStr,
++                                           src2=vgpr("ValuC+%d" % cidx),
++                                           vop3=VOP3PModifiers(op_sel=opSel, op_sel_hi=[1, 1, 0]),
++                                           comment="ValuC[%u]" % cidx))
++
++                    cidx = base + Half_ThreadTile0 * 2 + 1
++                    module.add(instruction(dst=vgpr("ValuC+%d" % cidx), src0=aStr, src1=bStr,
++                                           src2=vgpr("ValuC+%d" % cidx),
++                                           vop3=VOP3PModifiers(op_sel=[1, 1, 0], op_sel_hi=[1, 1, 0]),
++                                           comment="ValuC[%u]" % cidx))
++
++        prio = priority(writer, 0, "Reset priority after macs")
++        if prio != "":
++            module.add(prio)
+ 
+         return module

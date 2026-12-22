@@ -1,0 +1,113 @@
+diff --git a/aten/src/ATen/cuda/CUDABlas.cpp b/aten/src/ATen/cuda/CUDABlas.cpp
+index 729f66a2..1ecf7fbb 100644
+--- a/aten/src/ATen/cuda/CUDABlas.cpp
++++ b/aten/src/ATen/cuda/CUDABlas.cpp
+@@ -38,6 +38,24 @@ static rocblas_operation hipOperationToRocOperation(hipblasOperation_t op)
+     }
+     TORCH_CHECK(false, "HIPBLAS_STATUS_INVALID_ENUM");
+ }
++
++// MI50 (gfx906) forward-port: the gfx906 NN TensileLite catalog beats the
++// stock rocBLAS solution only for non-batched fp16 GEMMs in this size window.
++// Other shapes/types keep the rocBLAS path (no regression), and batched GEMMs
++// stay on rocBLAS because the gfx906 catalog is tuned for plain GEMM only.
++static bool mi50_gfx906_hipblaslt_ok(bool is_half, bool batched,
++                                     int64_t m, int64_t n, int64_t k)
++{
++  if (!at::detail::getCUDAHooks().isGPUArch({"gfx906"})) {
++    return true;
++  }
++  if (!is_half || batched) {
++    return false;
++  }
++  const int64_t mn = std::min(m, n);
++  const int64_t mx = std::max(m, n);
++  return k >= 1536 && k <= 7168 && mn >= 512 && mx <= 11008;
++}
+ static hipblasStatus_t rocBLASStatusToHIPStatus(rocblas_status error)
+ {
+     switch(error)
+@@ -901,6 +919,10 @@ void bgemm_internal<at::Half>(CUDABLAS_BGEMM_ARGTYPES(at::Half))
+     preferred = BlasBackend::Cublas;
+   }
+ #endif
++  if (preferred == BlasBackend::Cublaslt &&
++      !mi50_gfx906_hipblaslt_ok(true, true, m, n, k)) {
++    preferred = BlasBackend::Cublas;
++  }
+   if (preferred == BlasBackend::Cublaslt) {
+     if (!bgemm_internal_cublaslt<at::Half>(CUDABLAS_BGEMM_ARGS(at::Half))) {
+       bgemm_internal_cublas<at::Half>(CUDABLAS_BGEMM_ARGS(at::Half));
+@@ -914,7 +936,8 @@ void bgemm_internal<at::Half>(CUDABLAS_BGEMM_ARGTYPES(at::Half))
+ template <>
+ void bgemm_internal<at::BFloat16>(CUDABLAS_BGEMM_ARGTYPES(at::BFloat16))
+ {
+-  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt) {
++  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt &&
++      mi50_gfx906_hipblaslt_ok(false, true, m, n, k)) {
+     if (!bgemm_internal_cublaslt<at::BFloat16>(CUDABLAS_BGEMM_ARGS(at::BFloat16))) {
+       bgemm_internal_cublas<at::BFloat16>(CUDABLAS_BGEMM_ARGS(at::BFloat16));
+     }
+@@ -947,6 +970,10 @@ void bgemm_internal<at::Half, float>(CUDABLAS_BGEMM_ARGTYPES_AND_C_DTYPE(at::Hal
+     preferred = BlasBackend::Cublas;
+   }
+ #endif
++  if (preferred == BlasBackend::Cublaslt &&
++      !mi50_gfx906_hipblaslt_ok(true, true, m, n, k)) {
++    preferred = BlasBackend::Cublas;
++  }
+   if (preferred == BlasBackend::Cublaslt) {
+     if (!bgemm_internal_cublaslt<at::Half, float>(CUDABLAS_BGEMM_ARGS(at::Half))) {
+       bgemm_internal_cublas<at::Half, float>(CUDABLAS_BGEMM_ARGS(at::Half));
+@@ -965,7 +992,8 @@ void bgemm_internal<at::Half, float>(CUDABLAS_BGEMM_ARGTYPES_AND_C_DTYPE(at::Hal
+ template<>
+ void bgemm_internal<at::BFloat16, float>(CUDABLAS_BGEMM_ARGTYPES_AND_C_DTYPE(at::BFloat16, float))
+ {
+-  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt) {
++  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt &&
++      mi50_gfx906_hipblaslt_ok(false, true, m, n, k)) {
+     if (!bgemm_internal_cublaslt<at::BFloat16, float>(CUDABLAS_BGEMM_ARGS(at::BFloat16))) {
+       bgemm_internal_cublas<at::BFloat16, float>(CUDABLAS_BGEMM_ARGS(at::BFloat16));
+     }
+@@ -1389,7 +1417,8 @@ void gemm_internal<double>(CUDABLAS_GEMM_ARGTYPES(double))
+ template <>
+ void gemm_internal<float>(CUDABLAS_GEMM_ARGTYPES(float))
+ {
+-  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt) {
++  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt &&
++      mi50_gfx906_hipblaslt_ok(false, false, m, n, k)) {
+     gemm_internal_cublaslt<float>(CUDABLAS_GEMM_ARGS(float));
+   }
+ #if defined(USE_ROCM) && defined(USE_ROCM_CK_GEMM)
+@@ -1453,6 +1482,10 @@ void gemm_internal<at::Half>(CUDABLAS_GEMM_ARGTYPES(at::Half))
+     preferred = BlasBackend::Cublas;
+   }
+ #endif
++  if (preferred == BlasBackend::Cublaslt &&
++      !mi50_gfx906_hipblaslt_ok(true, false, m, n, k)) {
++    preferred = BlasBackend::Cublas;
++  }
+   if (preferred == BlasBackend::Cublaslt) {
+     gemm_internal_cublaslt<at::Half>(CUDABLAS_GEMM_ARGS(at::Half));
+   }
+@@ -1469,7 +1502,8 @@ void gemm_internal<at::Half>(CUDABLAS_GEMM_ARGTYPES(at::Half))
+ template <>
+ void gemm_internal<at::BFloat16>(CUDABLAS_GEMM_ARGTYPES(at::BFloat16))
+ {
+-  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt) {
++  if (at::globalContext().blasPreferredBackend() == BlasBackend::Cublaslt &&
++      mi50_gfx906_hipblaslt_ok(false, false, m, n, k)) {
+     gemm_internal_cublaslt<at::BFloat16>(CUDABLAS_GEMM_ARGS(at::BFloat16));
+   }
+ #if defined(USE_ROCM) && defined(USE_ROCM_CK_GEMM)
+@@ -1500,6 +1534,10 @@ void gemm_internal<at::Half, float>(CUDABLAS_GEMM_ARGTYPES_AND_C_DTYPE(at::Half,
+     preferred = BlasBackend::Cublas;
+   }
+ #endif
++  if (preferred == BlasBackend::Cublaslt &&
++      !mi50_gfx906_hipblaslt_ok(true, false, m, n, k)) {
++    preferred = BlasBackend::Cublas;
++  }
+   if (preferred == BlasBackend::Cublaslt) {
+     gemm_internal_cublaslt<at::Half, float>(CUDABLAS_GEMM_ARGS(at::Half));
+   }

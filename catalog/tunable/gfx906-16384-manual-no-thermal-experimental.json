@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "validators": {
+    "PT_VERSION": "2.13.0",
+    "HIP_VERSION": "715",
+    "HIPBLASLT_VERSION": "100401-8d1ae90e-dirty",
+    "GCN_ARCH_NAME": "gfx906:sramecc+:xnack-",
+    "ROCBLAS_VERSION": "5.6.0.8d1ae90e-dirty"
+  },
+  "entries": [
+    {
+      "dtype": "fp32",
+      "m": 16384,
+      "n": 16384,
+      "k": 16384,
+      "lda": 16384,
+      "ldb": 16384,
+      "ldc": 16384,
+      "solution": -605555080,
+      "evidence": "gfx906-16384-manual-no-thermal-evidence.json; three paired rounds, six measurements per arm, 5 warmups/20 timed, 1024 CPU-double samples plus negative control per block"
+    },
+    {
+      "dtype": "fp16",
+      "m": 16384,
+      "n": 16384,
+      "k": 16384,
+      "lda": 16384,
+      "ldb": 16384,
+      "ldc": 16384,
+      "solution": -605560019,
+      "evidence": "gfx906-16384-manual-no-thermal-evidence.json; three paired rounds, six measurements per arm, 5 warmups/20 timed, 1024 CPU-double samples plus negative control per block"
+    }
+  ]
+}

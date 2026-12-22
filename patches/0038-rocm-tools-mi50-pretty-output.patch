@@ -1,0 +1,263 @@
+diff --git a/projects/amdsmi/amdsmi_cli/subcommands/version.py b/projects/amdsmi/amdsmi_cli/subcommands/version.py
+index 2e397fd6..1027820a 100644
+--- a/projects/amdsmi/amdsmi_cli/subcommands/version.py
++++ b/projects/amdsmi/amdsmi_cli/subcommands/version.py
+@@ -20,12 +20,97 @@
+ # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ 
+ import logging
++import os
++import sys
+ 
+ from _version import __version__
+ 
+ from amdsmi import amdsmi_exception, amdsmi_interface
+ 
+ 
++# --- MI50 pretty output ------------------------------------------------------
++# Interactive human-readable invocations show the MI50 banner and a boxed
++# summary.  Pipes, scripts, --json/--csv and MI50_CLI_PLAIN=1 keep the original
++# output.
++_MI50_BANNER_LINES = (
++    "    __  ___   ____   __________        ____  ____  ______                        ___  ____",
++    "   /  |/  /  /  _/  / ____/ __ \\      / __ \\/ __ \\/ ____/___ ___                <  / / __ \\",
++    "  / /|_/ /   / /   /___ \\/ / / /_____/ /_/ / / / / /   / __ `__ \\    ______     / / / / / /",
++    " / /  / /  _/ /   ____/ / /_/ /_____/ _, _/ /_/ / /___/ / / / / /   /_____/    / / / /_/ /",
++    "/_/  /_/  /___/  /_____/\\____/     /_/ |_|\\____/\\____/_/ /_/ /_/              /_/  \\____/",
++)
++_MI50_BANNER_COLORS = ("\033[38;5;51m", "\033[38;5;45m", "\033[38;5;44m", "\033[38;5;39m", "\033[38;5;33m")
++
++
++def _mi50_pretty_enabled():
++    return sys.stdout.isatty() and os.environ.get("MI50_CLI_PLAIN") != "1"
++
++
++def _mi50_pretty_color():
++    return not os.environ.get("NO_COLOR") and os.environ.get("TERM", "dumb") != "dumb"
++
++
++def _mi50_rocm_version():
++    root = os.environ.get("ROCM_PATH", "")
++    if not root:
++        return None
++    try:
++        with open(os.path.join(root, ".info", "version"), encoding="utf-8") as handle:
++            return handle.read().strip() or None
++    except OSError:
++        return None
++
++
++def _mi50_print_banner(rocm_version=None):
++    color = _mi50_pretty_color()
++    reset = "\033[0m" if color else ""
++    print()
++    for index, line in enumerate(_MI50_BANNER_LINES):
++        print((_MI50_BANNER_COLORS[index] if color else "") + line + reset)
++    parts = []
++    if rocm_version:
++        parts.append("ROCm %s" % rocm_version)
++    parts.extend(["MI50 16GB", "gfx906"])
++    print("   " + ("\033[2m" if color else "") + "  ·  ".join(parts) + reset)
++    print()
++
++
++def _mi50_box_style():
++    if not _mi50_pretty_color():
++        return "", "", "", "", ""
++    return ("\033[38;5;39m", "\033[1;38;5;45m", "\033[38;5;250m", "\033[1;97m", "\033[0m")
++
++
++def _mi50_print_box(title, rows):
++    border, title_color, label_color, value_color, reset = _mi50_box_style()
++    lw = max(len(key) for key, _ in rows)
++    vw = max(len(value) for _, value in rows)
++    inner = max(lw + vw + 4, len(title) + 4)
++    print(border + "╭─ " + reset + title_color + title + reset + border + " " + "─" * (inner - len(title) - 3) + "╮" + reset)
++    for key, value in rows:
++        print(border + "│" + reset + " " + label_color + key.ljust(lw) + reset + "  " + value_color + value.ljust(vw) + reset + " " + border + "│" + reset)
++    print(border + "╰" + "─" * inner + "╯" + reset)
++
++
++def _mi50_print_pair_box(title, pairs):
++    border, title_color, label_color, value_color, reset = _mi50_box_style()
++    lw1 = max(len(pair[0]) for pair in pairs)
++    vw1 = max(len(pair[1]) for pair in pairs)
++    two = [pair for pair in pairs if pair[2] is not None]
++    lw2 = max((len(pair[2]) for pair in two), default=0)
++    vw2 = max((len(pair[3]) for pair in two), default=0)
++    inner = max(lw1 + vw1 + lw2 + vw2 + 9, len(title) + 4)
++    print(border + "╭─ " + reset + title_color + title + reset + border + " " + "─" * (inner - len(title) - 3) + "╮" + reset)
++    for key1, value1, key2, value2 in pairs:
++        left = " " + label_color + key1.ljust(lw1) + reset + "  " + value_color + value1.ljust(vw1) + reset
++        if key2 is None:
++            print(border + "│" + reset + left + " " * (3 + lw2 + 2 + vw2 + 1) + border + "│" + reset)
++        else:
++            print(border + "│" + reset + left + "   " + label_color + key2.ljust(lw2) + reset + "  " + value_color + value2.ljust(vw2) + reset + " " + border + "│" + reset)
++    print(border + "╰" + "─" * inner + "╯" + reset)
++
++
++
+ class VersionCommands:
+     def version(self, args, gpu_version=None, cpu_version=None, nic_version=None):
+         """Print Version String
+@@ -135,7 +220,23 @@ class VersionCommands:
+                 )
+             # Custom human readable handling for version
+             if self.logger.destination == "stdout":
+-                print(human_readable_output)
++                if _mi50_pretty_enabled():
++                    rows = [
++                        ("ROCm version", rocm_version_str),
++                        ("AMDSMI Tool", f"{__version__}"),
++                        ("AMDSMI Library", amdsmi_lib_version_str),
++                    ]
++                    if args.gpu_version:
++                        rows.append(("amdgpu version", gpu_version_str))
++                    if args.cpu_version:
++                        rows.append(("hsmp version", cpu_version_str))
++                    if args.nic_version:
++                        rows.append(("ionic version", nic_version_str))
++                    _mi50_print_banner(rocm_version_str)
++                    _mi50_print_box("amd-smi version", rows)
++                    print()
++                else:
++                    print(human_readable_output)
+             else:
+                 with self.logger.destination.open("a", encoding="utf-8") as output_file:
+                     output_file.write(human_readable_output + "\n")
+diff --git a/projects/rocm-smi-lib/python_smi_tools/rocm_smi.py b/projects/rocm-smi-lib/python_smi_tools/rocm_smi.py
+index c626a84e..b882bf0d 100755
+--- a/projects/rocm-smi-lib/python_smi_tools/rocm_smi.py
++++ b/projects/rocm-smi-lib/python_smi_tools/rocm_smi.py
+@@ -2042,6 +2042,88 @@ def setMemoryPartition(deviceList, memoryPartition, autoRespond):
+     printLogSpacer()
+ 
+ 
++# --- MI50 pretty output ------------------------------------------------------
++# Interactive human-readable invocations show the MI50 banner and a boxed
++# summary.  Pipes, scripts, --json/--csv and MI50_CLI_PLAIN=1 keep the original
++# output.
++_MI50_BANNER_LINES = (
++    "    __  ___   ____   __________        ____  ____  ______                        ___  ____",
++    "   /  |/  /  /  _/  / ____/ __ \\      / __ \\/ __ \\/ ____/___ ___                <  / / __ \\",
++    "  / /|_/ /   / /   /___ \\/ / / /_____/ /_/ / / / / /   / __ `__ \\    ______     / / / / / /",
++    " / /  / /  _/ /   ____/ / /_/ /_____/ _, _/ /_/ / /___/ / / / / /   /_____/    / / / /_/ /",
++    "/_/  /_/  /___/  /_____/\\____/     /_/ |_|\\____/\\____/_/ /_/ /_/              /_/  \\____/",
++)
++_MI50_BANNER_COLORS = ("\033[38;5;51m", "\033[38;5;45m", "\033[38;5;44m", "\033[38;5;39m", "\033[38;5;33m")
++
++
++def _mi50_pretty_enabled():
++    return sys.stdout.isatty() and os.environ.get("MI50_CLI_PLAIN") != "1"
++
++
++def _mi50_pretty_color():
++    return not os.environ.get("NO_COLOR") and os.environ.get("TERM", "dumb") != "dumb"
++
++
++def _mi50_rocm_version():
++    root = os.environ.get("ROCM_PATH", "")
++    if not root:
++        return None
++    try:
++        with open(os.path.join(root, ".info", "version"), encoding="utf-8") as handle:
++            return handle.read().strip() or None
++    except OSError:
++        return None
++
++
++def _mi50_print_banner(rocm_version=None):
++    color = _mi50_pretty_color()
++    reset = "\033[0m" if color else ""
++    print()
++    for index, line in enumerate(_MI50_BANNER_LINES):
++        print((_MI50_BANNER_COLORS[index] if color else "") + line + reset)
++    parts = []
++    if rocm_version:
++        parts.append("ROCm %s" % rocm_version)
++    parts.extend(["MI50 16GB", "gfx906"])
++    print("   " + ("\033[2m" if color else "") + "  ·  ".join(parts) + reset)
++    print()
++
++
++def _mi50_box_style():
++    if not _mi50_pretty_color():
++        return "", "", "", "", ""
++    return ("\033[38;5;39m", "\033[1;38;5;45m", "\033[38;5;250m", "\033[1;97m", "\033[0m")
++
++
++def _mi50_print_box(title, rows):
++    border, title_color, label_color, value_color, reset = _mi50_box_style()
++    lw = max(len(key) for key, _ in rows)
++    vw = max(len(value) for _, value in rows)
++    inner = max(lw + vw + 4, len(title) + 4)
++    print(border + "╭─ " + reset + title_color + title + reset + border + " " + "─" * (inner - len(title) - 3) + "╮" + reset)
++    for key, value in rows:
++        print(border + "│" + reset + " " + label_color + key.ljust(lw) + reset + "  " + value_color + value.ljust(vw) + reset + " " + border + "│" + reset)
++    print(border + "╰" + "─" * inner + "╯" + reset)
++
++
++def _mi50_print_pair_box(title, pairs):
++    border, title_color, label_color, value_color, reset = _mi50_box_style()
++    lw1 = max(len(pair[0]) for pair in pairs)
++    vw1 = max(len(pair[1]) for pair in pairs)
++    two = [pair for pair in pairs if pair[2] is not None]
++    lw2 = max((len(pair[2]) for pair in two), default=0)
++    vw2 = max((len(pair[3]) for pair in two), default=0)
++    inner = max(lw1 + vw1 + lw2 + vw2 + 9, len(title) + 4)
++    print(border + "╭─ " + reset + title_color + title + reset + border + " " + "─" * (inner - len(title) - 3) + "╮" + reset)
++    for key1, value1, key2, value2 in pairs:
++        left = " " + label_color + key1.ljust(lw1) + reset + "  " + value_color + value1.ljust(vw1) + reset
++        if key2 is None:
++            print(border + "│" + reset + left + " " * (3 + lw2 + 2 + vw2 + 1) + border + "│" + reset)
++        else:
++            print(border + "│" + reset + left + "   " + label_color + key2.ljust(lw2) + reset + "  " + value_color + value2.ljust(vw2) + reset + " " + border + "│" + reset)
++    print(border + "╰" + "─" * inner + "╯" + reset)
++
++
+ def showVersion(isCSV=False):
+     values = {"ROCM-SMI version": __version__}
+ 
+@@ -2066,6 +2148,11 @@ def showVersion(isCSV=False):
+         temp_str += "\n}"
+         print(temp_str)
+         return
++    if _mi50_pretty_enabled():
++        _mi50_print_banner(_mi50_rocm_version())
++        _mi50_print_box("rocm-smi --version", [(k, str(v)) for k, v in values.items()])
++        print()
++        return
+     for k in values.keys():
+         print("%s: %s" % (k, values[k]))
+ 
+@@ -2201,6 +2288,30 @@ def showAllConcise(deviceList):
+         for col in range(len(val_widths[device])):
+             max_widths[col] = max(max_widths[col], val_widths[device][col])
+ 
++    if _mi50_pretty_enabled():
++        _mi50_print_banner(_mi50_rocm_version())
++        for device in deviceList:
++            row = values["card%s" % (str(device))]
++            did = str(row[2]).strip().rstrip(",")
++            sclk = str(row[7])
++            if sclk.endswith("Mhz"):
++                sclk = sclk[:-3] + " MHz"
++            mclk = str(row[8])
++            if mclk.endswith("Mhz"):
++                mclk = mclk[:-3] + " MHz"
++            pairs = [
++                ("Temp", str(row[4]), "Power", str(row[5])),
++                ("SCLK", sclk, "MCLK", mclk),
++                ("Fan", str(row[9]), "PwrCap", str(row[11])),
++                ("Perf", str(row[10]), "VRAM", str(row[12])),
++                ("GPU", str(row[13]), "Node", str(row[1])),
++                ("DID", did, "GUID", str(row[3])),
++                ("Partitions", str(row[6]).replace(", ", " / "), None, None),
++            ]
++            _mi50_print_pair_box("rocm-smi  ·  Device %s" % str(device), pairs)
++            print()
++        return
++
+     ########################
+     # Display concise info #
+     ########################

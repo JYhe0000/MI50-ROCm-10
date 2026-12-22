@@ -1,0 +1,34 @@
+diff --git a/projects/hipblaslt/cmake/HipBLASLtCodegen.cmake b/projects/hipblaslt/cmake/HipBLASLtCodegen.cmake
+--- a/projects/hipblaslt/cmake/HipBLASLtCodegen.cmake
++++ b/projects/hipblaslt/cmake/HipBLASLtCodegen.cmake
+@@ -81,6 +81,12 @@
+     endif()
+ 
+     set(_known_bugs "${_codegen_dir}/Tensile/TensileLogic/known_bugs.yaml")
++    # Track both content edits and additions/removals in an external catalog.
++    file(GLOB_RECURSE _logic_inputs CONFIGURE_DEPENDS
++        "${_cdl_LOGIC_PATH}/*.yaml"
++        "${_cdl_LOGIC_PATH}/*.yml")
++    set(_logic_manifest "${CMAKE_CURRENT_BINARY_DIR}/${_cdl_TARGET}-logic-inputs.txt")
++    file(CONFIGURE OUTPUT "${_logic_manifest}" CONTENT "${_logic_inputs}\n" @ONLY)
+     set(_logic_stamp "${CMAKE_CURRENT_BINARY_DIR}/${_cdl_TARGET}-TensileLogic.stamp")
+     add_custom_command(
+         OUTPUT "${_logic_stamp}"
+@@ -92,7 +98,7 @@
+             "${_known_bugs}"
+             --check-all
+         COMMAND ${CMAKE_COMMAND} -E touch "${_logic_stamp}"
+-        DEPENDS ${HIPBLASLT_PYTHON_DEPS} "${_known_bugs}"
++        DEPENDS ${HIPBLASLT_PYTHON_DEPS} "${_known_bugs}" "${_logic_manifest}" ${_logic_inputs}
+         VERBATIM
+         USES_TERMINAL
+     )
+@@ -110,7 +116,7 @@
+         COMMENT "Building device libraries to ${_cdl_OUTPUT_DIR} ..."
+         COMMAND ${_tcl_command}
+         COMMAND ${CMAKE_COMMAND} -E touch "${_output_stamp}"
+-        DEPENDS ${HIPBLASLT_PYTHON_DEPS} "${_logic_stamp}"
++        DEPENDS ${HIPBLASLT_PYTHON_DEPS} "${_logic_stamp}" ${_logic_inputs}
+         VERBATIM
+         USES_TERMINAL
+     )
