@@ -47,13 +47,11 @@ MI50（Vega20 / gfx906）单卡 16GB 的 ROCm 10.x 前向移植项目，版本 `
 4. `scripts/build_therock_gfx906.sh` 全图构建（开关 `MI50_ENABLE_OPENCL`、`MI50_ENABLE_HIPBLASLT_GFX906`）；无 sudo 构建所需的工具链与环境变量见 `docs/BUILD_RECOVERY.md`。
 5. `scripts/install_rocm_mi50.py`（需 `LC_ALL=C LANG=C`）安装到前缀并复核 ELF 依赖；验证套件 `scripts/mi50_validation_suite.py`。
 
-
-
-
-
 ## 浮点性能
 
-PyTorch 浮点矩阵乘法实测成绩，单位 TFLOP/s。
+![MI50 浮点性能对比](docs/images/mi50-floating-point-performance-comparison.png)
+
+图中公开 ROCm 7.0.2 参考数据来源于 [MI50TorchRecipe](https://github.com/ToJupiter/MI50TorchRecipe)，本项目数据来自当前仓库的 PyTorch 浮点矩阵乘法测试。
 
 | 浮点精度    | 矩阵尺寸      | 本项目  |
 | ----------- | -------------:| -------:|
@@ -63,8 +61,6 @@ PyTorch 浮点矩阵乘法实测成绩，单位 TFLOP/s。
 | FP16 半精度 | 4096 × 4096   | 13.7749 |
 | FP16 半精度 | 8192 × 8192   | 16.8894 |
 | FP16 半精度 | 16384 × 16384 | 16.7827 |
-
-测试使用随机输入、预分配输出、5 次预热、20 次计时和 3 个随机种子，表中为中位数。结果来自不同批次，各批次时钟、温度与运行条件详见测试记录。16384 尺寸批次最高热点温度为 103°C。已完成独立 CPU double 抽样校验。
 
 运行环境及配置加载方法见 [GEMM 使用说明](docs/TUNABLE_GEMM.md)。
 
