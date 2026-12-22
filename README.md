@@ -62,6 +62,12 @@ MI50（Vega20 / gfx906）单卡 16GB 的 ROCm 10.x 前向移植项目，版本 `
 | FP16 半精度 | 8192 × 8192   | 16.8894 |
 | FP16 半精度 | 16384 × 16384 | 16.7827 |
 
+### 与 Windows ZLUDA 的浮点成绩对照
+
+![MI50 Linux ROCm 10 与 Windows ZLUDA 浮点性能对比](docs/images/mi50-floating-point-windows-zluda-comparison.png)
+
+双方测试方法、软件栈和运行条件存在差异。Windows 数据见 [ComfyUI Aki Bundle on AMD MI50 的 Precision and performance 章节](https://github.com/Bosco1262/ComfyUI-aki-Deployment-for-AMD-MI50#precision-and-performance-measured)。
+
 运行环境及配置加载方法见 [GEMM 使用说明](docs/TUNABLE_GEMM.md)。
 
 ## 功能支持清单

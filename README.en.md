@@ -62,6 +62,12 @@ The public ROCm 7.0.2 reference data in the chart comes from [MI50TorchRecipe](h
 | FP16 half precision      | 8192 × 8192   | 16.8894      |
 | FP16 half precision      | 16384 × 16384 | 16.7827      |
 
+### Floating-point results compared with Windows ZLUDA
+
+![MI50 floating-point performance comparison between Linux ROCm 10 and Windows ZLUDA](docs/images/mi50-floating-point-windows-zluda-comparison.png)
+
+Benchmark methods, software stacks, and operating conditions differ. The Windows measurements are documented in the [Precision and performance section of ComfyUI Aki Bundle on AMD MI50](https://github.com/Bosco1262/ComfyUI-aki-Deployment-for-AMD-MI50#precision-and-performance-measured).
+
 See [GEMM usage guide](docs/TUNABLE_GEMM.md) for the runtime environment and configuration-loading method.
 
 ## Feature support matrix
