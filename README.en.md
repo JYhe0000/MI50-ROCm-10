@@ -123,3 +123,9 @@ See [GEMM usage guide](docs/TUNABLE_GEMM.md) for the runtime environment and con
 - Retest actual GUI generation under `<install-prefix>`, which requires the user to authorize loading a model. Run the complete PyTorch regression and add NumPy.
 
 Support matrix and compatibility boundaries are in `support-matrix.json`, `docs/COMPATIBILITY.md`, and `docs/EXPERIMENTAL_PORTS.md`.
+
+
+
+###  Buy me a coffee
+
+[点击Buy me a coffee](https://jyhe0000.github.io/coffee/)

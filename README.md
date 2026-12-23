@@ -123,3 +123,9 @@ MI50（Vega20 / gfx906）单卡 16GB 的 ROCm 10.x 前向移植项目，版本 `
 - `<install-prefix>` 下 GUI 实际生成重验（需用户授权加载模型）；PyTorch 完整回归 + 补 NumPy。
 
 支持矩阵与兼容性边界：`support-matrix.json`、`docs/COMPATIBILITY.md`、`docs/EXPERIMENTAL_PORTS.md`。
+
+
+
+### Buy me a coffee
+
+[点击Buy me a coffee](https://jyhe0000.github.io/coffee/)
