@@ -17,6 +17,7 @@ License: MIT, see [LICENSE](LICENSE).
 | Path                        | Contents                                                                                                                                                                                                               |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `patches/`                  | 39 sequentially applied ROCm 10 → gfx906 patches (`0001`–`0039`), with itemized notes in `patches/README.md`; `patches/downstream/pytorch/` contains 4 additional PyTorch downstream patches                           |
+| [`mi50-profile-standard/`](mi50-profile-standard/) | Optional amdgpu boot workaround, tests and rollback instructions |
 | `scripts/`                  | Build, packaging, installation, verification, and gate scripts; the full-tree entry point is `scripts/build_therock_gfx906.sh`, and `scripts/build/{pytorch,llama.cpp,hiptensor}/` contains upper-layer build wrappers |
 | `tests/`                    | Host unit tests and HIP / rocBLAS / MIOpen / RCCL smoke-test sources                                                                                                                                                   |
 | `catalog/hipblaslt/gfx906/` | hipBLASLt gfx906 Tensile catalog (`vega20_nt_{f16,f32,f64}.yaml`, `vega20_nn_f16_staggeru16.yaml`)                                                                                                                     |
@@ -98,7 +99,7 @@ See [GEMM usage guide](docs/TUNABLE_GEMM.md) for the runtime environment and con
 | hipTensor                            | Partial backend + DL addon (patches 0035/0036); permutation/binary/reduction, 12 DL cases; contraction only FP32 packed / K%32=0 / Scale / Bilinear (4 numerical + 4 negative controls + 10 rejections) | Other contractions return `NOT_SUPPORTED`; public API compilation verification is incomplete; not included in the main tar, relocation has not been fully accepted                                                                                 |
 | PyTorch extensions                   | Downstream patches 0001–0004 (gfx906 bf16/tf32 queries, hipBLASLt fp16-only non-batched shape window)                                                                                                   | Full regression not run. NumPy was not included in the reference validation environment, so tensor/NumPy interoperability has not been accepted                                                                                                    |
 | llama.cpp / GUI (`<install-prefix>`) | `--list-devices` works in `<install-prefix>`                                                                                                                                                            | Actual model generation in `<install-prefix>` has not been retested, as the model is loaded by the user. `Qwen4-35B…IQ2_XS.gguf` (arch `qwen4exp`) lacks `per_layer_token_embd.weight` and requires an updated llama.cpp snapshot or another model |
-| DPM / power                          | Manual configuration, SCLK 1153–1700 MHz, MCLK 1000 MHz, 190 W. The target system provides the `mi50-gfx-profile.service` configuration                                                                 | UE root cause is unconfirmed (system-level DPM workaround). Automatic application at boot remains to be checked after reboot on the target system                                                                                                  |
+| DPM / power | Optional systemd `profile_standard` override; no HIP heartbeat. Idle power on the test card rose from ~27 W to ~68 W. | Passed a 4-hour idle trial, not a root-cause fix. Boot and workload verification pending. |
 
 ### Unsupported (hardware limitation or explicitly excluded)
 
@@ -117,7 +118,7 @@ See [GEMM usage guide](docs/TUNABLE_GEMM.md) for the runtime environment and con
 ### Not covered
 
 - Include 0037 in the main distribution tar and wheels, repackage, and update provenance. 0038/0039 are likewise not in the tar. Deployment state from reference validation does not form part of the current source delivery.
-- Check automatic DPM application by `mi50-gfx-profile.service` after reboot on the target system and confirm the UE root cause.
+- After reboot, check `mi50-gfx-profile.service` and read back `profile_standard`; verify long idle and workload transitions.
 - Long-term stability and cross-boot soak.
 - Expand CK and hipTensor coverage, and verify relocation of the separate addon.
 - Retest actual GUI generation under `<install-prefix>`, which requires the user to authorize loading a model. Run the complete PyTorch regression and add NumPy.

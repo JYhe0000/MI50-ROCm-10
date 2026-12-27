@@ -1,0 +1,13 @@
+[Unit]
+Description=MI50 amdgpu profile_standard boot workaround
+After=display-manager.service
+Before=graphical.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/mi50-standard.py
+TimeoutStartSec=75s
+
+[Install]
+WantedBy=graphical.target

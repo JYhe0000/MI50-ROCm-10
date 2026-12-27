@@ -17,6 +17,7 @@ MI50（Vega20 / gfx906）单卡 16GB 的 ROCm 10.x 前向移植项目，版本 `
 | 路径                        | 内容                                                                                                                                             |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `patches/`                  | 39 个按序应用的 ROCm 10 → gfx906 补丁（`0001`–`0039`），逐项说明见 `patches/README.md`；`patches/downstream/pytorch/` 另有 4 个 PyTorch 下游补丁 |
+| [`mi50-profile-standard/`](mi50-profile-standard/) | 可选的 amdgpu 开机绕过补丁、测试、安装和回滚说明 |
 | `scripts/`                  | 构建、打包、安装、校验与门禁脚本；全图构建入口 `scripts/build_therock_gfx906.sh`，`scripts/build/{pytorch,llama.cpp,hiptensor}/` 为上层构建包装  |
 | `tests/`                    | host 单测与 HIP / rocBLAS / MIOpen / RCCL smoke 源码                                                                                             |
 | `catalog/hipblaslt/gfx906/` | hipBLASLt gfx906 Tensile catalog（`vega20_nt_{f16,f32,f64}.yaml`、`vega20_nn_f16_staggeru16.yaml`）                                              |
@@ -98,7 +99,7 @@ MI50（Vega20 / gfx906）单卡 16GB 的 ROCm 10.x 前向移植项目，版本 `
 | hipTensor                             | partial 后端 + DL addon（补丁 0035/0036）；permutation/binary/reduction、DL 12 用例；contraction 仅 FP32 packed / K%32=0 / Scale / Bilinear（4 数值 + 4 负控 + 10 拒绝） | 其他 contraction 返回 `NOT_SUPPORTED`；public API 编译验证未完成；未入主 tar，重定位性未完整验收                                                                     |
 | PyTorch 扩展能力                      | 下游补丁 0001–0004（gfx906 bf16/tf32 查询、hipBLASLt 仅 fp16 非 batched 形状窗口）                                                                                       | 完整回归未跑；参考验证环境未包含 NumPy，tensor/NumPy 互操作未验收                                                                                                    |
 | llama.cpp / GUI（`<install-prefix>`） | `--list-devices` 在 `<install-prefix>` 中可用                                                                                                                            | `<install-prefix>` 中实际模型生成未重验（模型由用户加载）；`Qwen4-35B…IQ2_XS.gguf`（arch `qwen4exp`）缺 `per_layer_token_embd.weight`，需更新 llama.cpp 快照或换模型 |
-| DPM / 功耗                            | 手动配置，SCLK 1153–1700 MHz，MCLK 1000 MHz，190 W；目标系统提供 `mi50-gfx-profile.service` 配置                                                                         | UE 根因未确认（系统级 DPM 绕行）；开机自动应用待目标系统重启后核验                                                                                                   |
+| DPM / 功耗 | 可选的 systemd `profile_standard` 开机覆盖配置，不使用 HIP heartbeat。本机待机功耗约从 27 W 升至 68 W。 | 单次 4 小时空载验证通过，不代表根因修复；开机应用及负载稳定性待验证。 |
 
 ### 不支持（硬件限制或明确排除）
 
@@ -117,7 +118,7 @@ MI50（Vega20 / gfx906）单卡 16GB 的 ROCm 10.x 前向移植项目，版本 `
 ### 未覆盖 
 
 - 把 0037 纳入主分发 tar 与 wheels，重打包并更新溯源；0038/0039 同样尚未进入 tar。参考验证使用过的前缀部署状态不构成当前源码交付物。
-- 在目标系统重启后核验 `mi50-gfx-profile.service` 自动应用 DPM；确认 UE 根因。
+- 重启后核对 `mi50-gfx-profile.service` 日志及 `profile_standard` 实际回读，再验证长期空载和负载切换。
 - 长期稳定性 / 跨 boot soak。
 - CK、hipTensor 扩大覆盖；独立 addon 可重定位性。
 - `<install-prefix>` 下 GUI 实际生成重验（需用户授权加载模型）；PyTorch 完整回归 + 补 NumPy。
